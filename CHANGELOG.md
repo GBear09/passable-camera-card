@@ -5,6 +5,14 @@ All notable changes to **Passable Camera Card** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-01
+
+### Changed
+- **Material 3 Expressive (M3E) Design Overhaul**: Adopted full M3E `--m3-*` surface hierarchy, accent roles, harmonized semantic colors, shape scale, spring motion curves, `:focus-visible` focus rings, and `@media (prefers-reduced-motion: reduce)` support.
+- **Select Sheet Header & Accessibility**: Moved the select popup close button to the leading left side as a `40×40px` circular `.close-button` (`mdi:close`) and added `Escape` key dismissal.
+- **Surface Token Cleanup**: Replaced deprecated `--md-sys-color-surface-variant` and `--secondary-background-color` / hardcoded light-only fallbacks on neutral containers, tracks, chips, and controls with `--m3-surface` / `--m3-surface-high` / `--m3-surface-highest` and expressive corner-radius press morphs.
+- **Resilient Lit Extraction & Grid Options**: Upgraded to 4-element Lit prototype extraction and added `getGridOptions()` for Home Assistant Sections view compatibility.
+
 ## [1.1.1] - 2026-11-19
 
 ### Fixed

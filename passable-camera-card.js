@@ -1,7 +1,10 @@
-const CARD_VERSION = "1.1.1";
+const CARD_VERSION = "1.2.0";
 
 const LitElement = Object.getPrototypeOf(
-  customElements.get("hui-entities-card")
+  customElements.get("ha-panel-lovelace") ||
+    customElements.get("hui-entities-card") ||
+    customElements.get("hui-masonry-view") ||
+    customElements.get("hc-main")
 );
 const html = LitElement.prototype.html;
 const css = LitElement.prototype.css;
@@ -179,6 +182,11 @@ class CameraDashboardCard extends LitElement {
     this._handleOrientationChange = this._handleOrientationChange.bind(this);
     this._handleFullscreenChange = this._handleFullscreenChange.bind(this);
     this._wakeFullscreenControls = this._wakeFullscreenControls.bind(this);
+    this._onKeyDown = (ev) => {
+      if (ev.key === "Escape" && this._activePopup) {
+        this._activePopup = null;
+      }
+    };
   }
 
   connectedCallback() {
@@ -188,6 +196,7 @@ class CameraDashboardCard extends LitElement {
     }
     document.addEventListener("fullscreenchange", this._handleFullscreenChange);
     document.addEventListener("webkitfullscreenchange", this._handleFullscreenChange);
+    window.addEventListener("keydown", this._onKeyDown);
   }
 
   disconnectedCallback() {
@@ -217,6 +226,7 @@ class CameraDashboardCard extends LitElement {
     }
     document.removeEventListener("fullscreenchange", this._handleFullscreenChange);
     document.removeEventListener("webkitfullscreenchange", this._handleFullscreenChange);
+    window.removeEventListener("keydown", this._onKeyDown);
   }
 
   _clearAttachVideoTimers() {
@@ -537,6 +547,15 @@ class CameraDashboardCard extends LitElement {
 
   getCardSize() {
     return 4;
+  }
+
+  getGridOptions() {
+    return {
+      columns: 12,
+      min_columns: 6,
+      rows: "auto",
+      min_rows: 2,
+    };
   }
 
   _discoverEntities() {
@@ -2250,8 +2269,8 @@ class CameraDashboardCard extends LitElement {
         </div>
         <div>
           ${hasUpdate
-            ? html`<span style="font-size: 12px; font-weight: 600; color: var(--warning-color, #f59e0b); background: rgba(245, 158, 11, 0.15); padding: 4px 8px; border-radius: 12px;">Update Available (${latest})</span>`
-            : html`<span style="font-size: 12px; font-weight: 500; color: var(--success-color, #10b981);">Up to date</span>`
+            ? html`<span class="firmware-badge update">Update Available (${latest})</span>`
+            : html`<span class="firmware-badge current">Up to date</span>`
           }
         </div>
       </div>
@@ -2289,7 +2308,7 @@ class CameraDashboardCard extends LitElement {
       <div class="slider-row">
         <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
           <span style="font-size: 14px; font-weight: 500; display:flex; align-items:center; gap:8px;">${iconHtml || ""} ${label}</span>
-          <span style="font-size: 14px; font-weight: 600; color: var(--primary-color)">${currentVal}</span>
+          <span class="slider-value">${currentVal}</span>
         </div>
         <input
           type="range"
@@ -2328,14 +2347,16 @@ class CameraDashboardCard extends LitElement {
 
     return html`
       <div class="modal-overlay" @click=${() => (this._activePopup = null)}>
-        <div class="modal-content" @click=${(e) => e.stopPropagation()}>
+        <div class="modal-content" role="dialog" aria-modal="true" aria-label=${title} @click=${(e) => e.stopPropagation()}>
           <div class="modal-header">
+            <button type="button" class="close-button" @click=${() => (this._activePopup = null)} aria-label="Close" title="Close">
+              <ha-icon icon="mdi:close"></ha-icon>
+            </button>
             <h3>${title}</h3>
-            <button @click=${() => (this._activePopup = null)}>${Icons.X_Lg}</button>
           </div>
           <div class="modal-body">
             ${ent.attributes.options.map((opt) => html`
-                <button class="modal-opt-btn ${ent.state === opt ? "active" : ""}" @click=${() => { this._setSelect(entity_id, opt); this._activePopup = null; }}>
+                <button type="button" class="modal-opt-btn ${ent.state === opt ? "active" : ""}" @click=${() => { this._setSelect(entity_id, opt); this._activePopup = null; }}>
                   <span>${formatSettingName(opt)}</span>
                   ${ent.state === opt ? Icons.Check : ""}
                 </button>
@@ -2351,7 +2372,73 @@ class CameraDashboardCard extends LitElement {
     return css`
       :host {
         display: block;
-        font-family: var(--paper-font-body1_-_font-family, Roboto, "Segoe UI", sans-serif);
+        font-family: var(--ha-font-family-body, var(--font-family, inherit));
+
+        /* Material 3 Expressive Surface Hierarchy (Nerwyn Material You v5 + HA fallbacks) */
+        --m3-surface-low: var(--md-sys-color-surface-container-low, var(--card-background-color, #fff));
+        --m3-surface: var(--md-sys-color-surface-container, rgba(128, 128, 128, 0.08));
+        --m3-surface-high: var(--md-sys-color-surface-container-high, rgba(128, 128, 128, 0.12));
+        --m3-surface-highest: var(--md-sys-color-surface-container-highest, rgba(128, 128, 128, 0.16));
+        --m3-on-surface: var(--md-sys-color-on-surface, var(--primary-text-color));
+        --m3-on-surface-variant: var(--md-sys-color-on-surface-variant, var(--secondary-text-color));
+        --m3-outline-variant: var(--md-sys-color-outline-variant, var(--divider-color, rgba(128, 128, 128, 0.22)));
+
+        /* Material 3 Accent Roles */
+        --m3-primary: var(--md-sys-color-primary, var(--primary-color, #03a9f4));
+        --m3-on-primary: var(--md-sys-color-on-primary, var(--text-primary-color, #fff));
+        --m3-primary-container: var(--md-sys-color-primary-container, color-mix(in srgb, var(--m3-primary) 18%, transparent));
+        --m3-on-primary-container: var(--md-sys-color-on-primary-container, var(--m3-primary));
+        --m3-secondary-container: var(--md-sys-color-secondary-container, color-mix(in srgb, var(--m3-primary) 14%, var(--m3-surface-high)));
+        --m3-on-secondary-container: var(--md-sys-color-on-secondary-container, var(--m3-on-surface));
+        --m3-tertiary: var(--md-sys-color-tertiary, #9333ea);
+        --m3-tertiary-container: var(--md-sys-color-tertiary-container, color-mix(in srgb, var(--m3-tertiary) 18%, transparent));
+        --m3-on-tertiary-container: var(--md-sys-color-on-tertiary-container, var(--m3-tertiary));
+        --m3-error: var(--md-sys-color-error, var(--error-color, #dc2626));
+        --m3-error-container: var(--md-sys-color-error-container, color-mix(in srgb, var(--m3-error) 18%, transparent));
+        --m3-on-error-container: var(--md-sys-color-on-error-container, var(--m3-error));
+
+        /* Harmonized Semantic Colors */
+        --m3-good: var(--success-color, #16a34a);
+        --m3-warn: var(--warning-color, #d97706);
+        --m3-danger: var(--error-color, #dc2626);
+        --m3-info: var(--info-color, #0284c7);
+
+        /* Material 3 Expressive Shape Scale */
+        --m3-radius-card: var(--ha-card-border-radius, var(--md-sys-shape-corner-extra-large, 28px));
+        --m3-radius-inner: clamp(16px, calc(var(--ha-card-border-radius, 28px) - 8px), 20px);
+        --m3-radius-lg: var(--md-sys-shape-corner-large, 16px);
+        --m3-radius-md: var(--md-sys-shape-corner-medium, 12px);
+        --m3-radius-sm: var(--md-sys-shape-corner-small, 8px);
+        --m3-radius-full: var(--md-sys-shape-corner-full, 9999px);
+
+        /* Material 3 Expressive Spring Motion */
+        --m3-spatial-fast: var(--md-sys-motion-expressive-spatial-fast, 350ms cubic-bezier(0.42, 1.67, 0.21, 0.90));
+        --m3-spatial-default: var(--md-sys-motion-expressive-spatial-default, 500ms cubic-bezier(0.38, 1.21, 0.22, 1.00));
+        --m3-effects-fast: var(--md-sys-motion-expressive-effects-fast, 150ms cubic-bezier(0.31, 0.94, 0.34, 1.00));
+        --m3-effects-default: var(--md-sys-motion-expressive-effects-default, 200ms cubic-bezier(0.34, 0.80, 0.34, 1.00));
+
+        /* State Layers & Focus */
+        --m3-state-hover: color-mix(in srgb, var(--m3-on-surface) 8%, transparent);
+        --m3-state-press: color-mix(in srgb, var(--m3-on-surface) 12%, transparent);
+        --m3-focus-ring: var(--wa-focus-ring, 3px solid var(--md-sys-color-secondary, var(--m3-primary)));
+      }
+
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible,
+      .compact-view:focus-visible,
+      .timeline-node:focus-visible,
+      .diag-row:focus-visible {
+        outline: var(--m3-focus-ring);
+        outline-offset: 2px;
+      }
+
+      ha-card {
+        border-radius: var(--m3-radius-card);
+        background: var(--ha-card-background, var(--m3-surface-low));
+        box-shadow: var(--ha-card-box-shadow, var(--md-sys-elevation-level1, 0 2px 4px rgba(0, 0, 0, 0.1)));
+        overflow: hidden;
+        color: var(--m3-on-surface);
       }
 
       /* WEBRTC CUSTOMIZATION & OVERLAYS */
@@ -2370,26 +2457,28 @@ class CameraDashboardCard extends LitElement {
         bottom: 12px;
         right: 12px;
         pointer-events: auto;
-        background: rgba(0, 0, 0, 0.6);
-        color: white;
-        border: 1px solid rgba(255, 255, 255, 0.2);
-        border-radius: 16px;
+        background: rgba(0, 0, 0, 0.64);
+        color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        border-radius: var(--m3-radius-full);
         padding: 6px 12px;
-        font-size: 12px;
+        font-size: var(--md-sys-typescale-label-medium-size, 12px);
         font-weight: 600;
         cursor: pointer;
         display: flex;
         align-items: center;
         backdrop-filter: blur(4px);
-        transition: background 0.2s, border-color 0.2s;
+        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
         z-index: 3;
       }
       .lens-toggle:active {
-        background: rgba(0, 0, 0, 0.8);
+        background: rgba(0, 0, 0, 0.84);
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .lens-toggle.quality-4k {
-        background: rgba(2, 132, 199, 0.78);
-        border-color: rgba(125, 211, 252, 0.55);
+        background: color-mix(in srgb, var(--m3-info) 82%, #000);
+        border-color: color-mix(in srgb, var(--m3-info) 55%, #fff);
       }
 
       .live-br-controls {
@@ -2416,10 +2505,10 @@ class CameraDashboardCard extends LitElement {
       .overlay-icon-btn {
         position: absolute;
         pointer-events: auto;
-        background: rgba(0, 0, 0, 0.6);
-        color: white;
-        border: 1px solid rgba(255, 255, 255, 0.2);
-        border-radius: 50%;
+        background: rgba(0, 0, 0, 0.64);
+        color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        border-radius: var(--m3-radius-full);
         width: 38px;
         height: 38px;
         display: flex;
@@ -2428,11 +2517,12 @@ class CameraDashboardCard extends LitElement {
         backdrop-filter: blur(4px);
         cursor: pointer;
         z-index: 6;
-        transition: background 0.2s, transform 0.1s;
+        transition: background var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
       }
       .overlay-icon-btn:active {
         transform: scale(0.92);
-        background: rgba(0, 0, 0, 0.82);
+        border-radius: var(--m3-radius-md);
+        background: rgba(0, 0, 0, 0.84);
       }
       .live-fs-btn {
         top: 12px;
@@ -2453,9 +2543,9 @@ class CameraDashboardCard extends LitElement {
         align-items: center;
         gap: 6px;
         padding: 5px 10px;
-        border-radius: 999px;
-        background: rgba(220, 38, 38, 0.88);
-        color: #fff;
+        border-radius: var(--m3-radius-full);
+        background: color-mix(in srgb, var(--m3-danger) 90%, #000);
+        color: #ffffff;
         font-size: 11px;
         font-weight: 700;
         letter-spacing: 0.03em;
@@ -2465,8 +2555,8 @@ class CameraDashboardCard extends LitElement {
       .mic-live-dot {
         width: 7px;
         height: 7px;
-        border-radius: 50%;
-        background: #fff;
+        border-radius: var(--m3-radius-full);
+        background: #ffffff;
         animation: pulse-mic 1.5s infinite;
       }
 
@@ -2474,10 +2564,10 @@ class CameraDashboardCard extends LitElement {
         position: absolute;
         bottom: 52px;
         right: 12px;
-        background: rgba(0, 0, 0, 0.6);
-        color: white;
-        border: 1px solid rgba(255, 255, 255, 0.2);
-        border-radius: 50%;
+        background: rgba(0, 0, 0, 0.64);
+        color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        border-radius: var(--m3-radius-full);
         width: 44px;
         height: 44px;
         display: flex;
@@ -2486,16 +2576,17 @@ class CameraDashboardCard extends LitElement {
         backdrop-filter: blur(4px);
         cursor: pointer;
         z-index: 5;
-        transition: all 0.3s ease;
+        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
         pointer-events: auto;
       }
       .mic-toggle-btn:active {
         transform: scale(0.92);
+        border-radius: var(--m3-radius-md);
       }
       .mic-toggle-btn.mic-active {
-        background: rgba(239, 68, 68, 0.9);
-        border-color: #ef4444;
-        box-shadow: 0 0 12px rgba(239, 68, 68, 0.6);
+        background: color-mix(in srgb, var(--m3-danger) 90%, #000);
+        border-color: var(--m3-danger);
+        box-shadow: 0 0 12px color-mix(in srgb, var(--m3-danger) 60%, transparent);
         animation: pulse-mic 2s infinite;
       }
 
@@ -2687,19 +2778,20 @@ class CameraDashboardCard extends LitElement {
         top: 16px;
         left: 50%;
         transform: translateX(-50%) translateY(-20px);
-        background: rgba(30, 30, 30, 0.9);
-        color: white;
+        background: var(--md-sys-color-inverse-surface, #303030);
+        color: var(--md-sys-color-inverse-on-surface, #f5f5f5);
         padding: 8px 16px;
-        border-radius: 20px;
-        font-size: 0.85em;
+        border-radius: var(--m3-radius-full);
+        font-size: var(--md-sys-typescale-label-large-size, 0.85em);
         font-weight: 500;
         pointer-events: none;
         opacity: 0;
-        transition: all 0.3s ease;
+        transition: opacity var(--m3-effects-default), transform var(--m3-spatial-fast);
         z-index: 100;
         display: flex;
         align-items: center;
         gap: 6px;
+        box-shadow: var(--md-sys-elevation-level2, 0 4px 12px rgba(0, 0, 0, 0.25));
       }
       .toast.show {
         opacity: 1;
@@ -2711,16 +2803,11 @@ class CameraDashboardCard extends LitElement {
         position: relative;
         width: 100%;
         aspect-ratio: 16/9;
-        border-radius: var(--ha-card-border-radius, 12px);
+        border-radius: var(--m3-radius-card);
         overflow: hidden;
         cursor: pointer;
         background: #000;
-        box-shadow: var(
-          --ha-card-box-shadow,
-          0px 2px 1px -1px rgba(0, 0, 0, 0.2),
-          0px 1px 1px 0px rgba(0, 0, 0, 0.14),
-          0px 1px 3px 0px rgba(0, 0, 0, 0.12)
-        );
+        box-shadow: var(--ha-card-box-shadow, var(--md-sys-elevation-level1, 0 2px 4px rgba(0, 0, 0, 0.1)));
       }
       .offline-placeholder {
         position: absolute;
@@ -2728,7 +2815,7 @@ class CameraDashboardCard extends LitElement {
         display: flex;
         align-items: center;
         justify-content: center;
-        color: rgba(255, 255, 255, 0.6);
+        color: rgba(255, 255, 255, 0.72);
         font-size: 14px;
         z-index: 1;
       }
@@ -2760,9 +2847,10 @@ class CameraDashboardCard extends LitElement {
         align-items: flex-start;
       }
       .compact-title {
-        color: white;
-        font-size: 16px;
-        font-weight: 600;
+        font-family: var(--ha-font-family-heading, var(--font-family, inherit));
+        color: #ffffff;
+        font-size: var(--md-sys-typescale-title-medium-size, 16px);
+        font-weight: var(--md-sys-typescale-emphasized-title-medium-weight, 600);
         text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
       }
       .compact-badges {
@@ -2775,8 +2863,8 @@ class CameraDashboardCard extends LitElement {
         justify-content: center;
         width: 26px;
         height: 26px;
-        border-radius: 50%;
-        background: rgba(255, 255, 255, 0.15);
+        border-radius: var(--m3-radius-full);
+        background: rgba(255, 255, 255, 0.16);
         backdrop-filter: blur(4px);
         box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
       }
@@ -2792,7 +2880,7 @@ class CameraDashboardCard extends LitElement {
       .compact-status {
         display: flex;
         align-items: center;
-        color: rgba(255, 255, 255, 0.9);
+        color: rgba(255, 255, 255, 0.92);
         font-size: 12px;
         font-weight: 500;
         text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
@@ -2800,14 +2888,14 @@ class CameraDashboardCard extends LitElement {
       .status-dot {
         width: 8px;
         height: 8px;
-        border-radius: 50%;
-        background: var(--success-color, #10b981);
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-good);
         margin-right: 6px;
-        box-shadow: 0 0 6px var(--success-color, #10b981);
+        box-shadow: 0 0 6px var(--m3-good);
       }
       .status-dot.offline {
-        background: var(--error-color, #ef4444);
-        box-shadow: 0 0 6px var(--error-color, #ef4444);
+        background: var(--m3-danger);
+        box-shadow: 0 0 6px var(--m3-danger);
       }
 
       /* --- POPUP CONTAINER & STATUS BAR --- */
@@ -2817,6 +2905,7 @@ class CameraDashboardCard extends LitElement {
         display: flex;
         flex-direction: column;
         overflow: hidden;
+        color: var(--m3-on-surface);
       }
 
       /* --- PSEUDO FULLSCREEN PARENT OVERRIDES --- */
@@ -2851,7 +2940,7 @@ class CameraDashboardCard extends LitElement {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        border-bottom: 1px solid var(--divider-color, #e0e0e0);
+        border-bottom: 1px solid var(--m3-outline-variant);
         margin-bottom: 12px;
         flex-shrink: 0;
         gap: 12px;
@@ -2874,8 +2963,8 @@ class CameraDashboardCard extends LitElement {
         margin-right: 0;
       }
       .popup-status-text {
-        color: var(--secondary-text-color, #757575);
-        font-size: 13px;
+        color: var(--m3-on-surface-variant);
+        font-size: var(--md-sys-typescale-body-medium-size, 13px);
         font-weight: 500;
       }
       .face-pill {
@@ -2883,11 +2972,11 @@ class CameraDashboardCard extends LitElement {
         align-items: center;
         gap: 4px;
         padding: 2px 8px;
-        border-radius: 999px;
+        border-radius: var(--m3-radius-full);
         font-size: 11px;
         font-weight: 600;
-        background: rgba(var(--rgb-primary-color, 37, 99, 235), 0.14);
-        color: var(--primary-color, #2563eb);
+        background: var(--m3-primary-container);
+        color: var(--m3-on-primary-container);
       }
       .face-pill svg {
         width: 12px;
@@ -2900,11 +2989,11 @@ class CameraDashboardCard extends LitElement {
         justify-content: center;
         width: 28px;
         height: 28px;
-        border-radius: 50%;
-        background: var(--secondary-background-color, #f1f5f9);
-        color: var(--disabled-color, #94a3b8);
-        border: 1px solid transparent;
-        transition: all 0.3s ease;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        transition: background var(--m3-effects-default), color var(--m3-effects-default), border-color var(--m3-effects-default);
       }
       .status-chip svg {
         width: 14px;
@@ -2914,40 +3003,45 @@ class CameraDashboardCard extends LitElement {
       .nav {
         display: flex;
         justify-content: center;
-        gap: 16px;
+        gap: 12px;
         padding: 0 16px 12px 16px;
         margin-bottom: 12px;
-        border-bottom: 1px solid var(--divider-color, #e0e0e0);
+        border-bottom: 1px solid var(--m3-outline-variant);
         flex-shrink: 0;
       }
       .nav-btn {
         padding: 8px 16px;
-        border-radius: 24px;
+        border-radius: var(--m3-radius-full);
         border: none;
         cursor: pointer;
         display: flex;
         align-items: center;
         justify-content: center;
         background: transparent;
-        color: var(--secondary-text-color);
-        transition: all 0.3s ease;
+        color: var(--m3-on-surface-variant);
+        transition: background var(--m3-effects-default), color var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
       }
       .nav-btn.active {
-        background: var(--primary-color, #2563eb);
-        color: var(--text-primary-color, #fff);
-        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+        background: var(--m3-secondary-container);
+        color: var(--m3-on-secondary-container);
+        box-shadow: var(--md-sys-elevation-level1, 0 1px 3px rgba(0, 0, 0, 0.12));
       }
       .nav-btn:hover:not(.active) {
-        background: rgba(var(--rgb-primary-color, 37, 99, 235), 0.05);
+        background: var(--m3-state-hover);
+        color: var(--m3-on-surface);
+      }
+      .nav-btn:active {
+        border-radius: var(--m3-radius-md);
+        transform: scale(0.95);
       }
       .nav-btn-text {
         max-width: 0;
         opacity: 0;
         overflow: hidden;
         white-space: nowrap;
-        transition: all 0.3s ease;
+        transition: max-width var(--m3-spatial-fast), opacity var(--m3-effects-fast), margin-left var(--m3-spatial-fast);
         font-weight: 600;
-        font-size: 13px;
+        font-size: var(--md-sys-typescale-label-large-size, 13px);
       }
       .nav-btn-text.active {
         max-width: 80px;
@@ -2967,7 +3061,7 @@ class CameraDashboardCard extends LitElement {
 
       .camera-box {
         background-color: #000;
-        border-radius: 16px;
+        border-radius: var(--m3-radius-inner);
         position: relative;
         overflow: hidden;
         aspect-ratio: 16/9;
@@ -3014,25 +3108,27 @@ class CameraDashboardCard extends LitElement {
         display: flex;
         align-items: center;
         gap: 6px;
-        background: var(--secondary-background-color, #f1f5f9);
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
         padding: 6px 12px;
-        border-radius: 18px;
+        border-radius: var(--m3-radius-full);
         min-width: 0;
         max-width: 100%;
         height: 36px;
         box-sizing: border-box;
       }
       .date-picker-wrap svg {
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         flex-shrink: 0;
       }
       .history-date-picker {
         background: transparent;
         border: none;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 13px;
         font-weight: 500;
+        font-variant-numeric: tabular-nums;
         outline: none;
         cursor: pointer;
         min-width: 0;
@@ -3051,8 +3147,9 @@ class CameraDashboardCard extends LitElement {
         flex: 1 1 170px;
         max-width: 220px;
         min-width: 0;
-        background: var(--secondary-background-color, #f1f5f9);
-        border-radius: var(--control-circular-border-radius, 9999px);
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        border-radius: var(--m3-radius-full);
         padding: 4px;
         gap: 4px;
         box-sizing: border-box;
@@ -3063,18 +3160,22 @@ class CameraDashboardCard extends LitElement {
         border: none;
         background: transparent;
         padding: 6px 12px;
-        border-radius: var(--control-circular-border-radius, 9999px);
-        font-size: 13px;
+        border-radius: var(--m3-radius-full);
+        font-size: var(--md-sys-typescale-label-medium-size, 13px);
         font-weight: 600;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         cursor: pointer;
-        transition: all 0.2s;
+        transition: background var(--m3-effects-default), color var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
         white-space: nowrap;
       }
       .history-toggle-btn.active {
-        background: var(--ha-card-background, #fff);
-        color: var(--primary-text-color);
-        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        background: var(--m3-surface-low);
+        color: var(--m3-on-surface);
+        box-shadow: var(--md-sys-elevation-level1, 0 1px 3px rgba(0, 0, 0, 0.1));
+      }
+      .history-toggle-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.96);
       }
 
       .icon-pill-btn {
@@ -3084,15 +3185,20 @@ class CameraDashboardCard extends LitElement {
         width: 36px;
         height: 36px;
         flex-shrink: 0;
-        border-radius: 50%;
-        border: none;
-        background: var(--secondary-background-color, #f1f5f9);
-        color: var(--secondary-text-color);
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
         cursor: pointer;
-        transition: background 0.2s, color 0.2s;
+        transition: background var(--m3-effects-fast), color var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
       }
       .icon-pill-btn:hover {
-        color: var(--primary-text-color);
+        background: var(--m3-surface-highest);
+        color: var(--m3-on-surface);
+      }
+      .icon-pill-btn:active {
+        border-radius: var(--m3-radius-md);
+        transform: scale(0.92);
       }
       .icon-pill-btn.spinning svg {
         animation: spin 0.9s linear infinite;
@@ -3105,20 +3211,28 @@ class CameraDashboardCard extends LitElement {
         padding: 0 0 10px;
       }
       .filter-chip {
-        border: 1px solid var(--divider-color, #e2e8f0);
-        background: var(--secondary-background-color, #f1f5f9);
-        color: var(--secondary-text-color);
-        border-radius: 999px;
-        padding: 4px 10px;
-        font-size: 12px;
+        border: 1px solid var(--m3-outline-variant);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
+        border-radius: var(--m3-radius-full);
+        padding: 5px 12px;
+        font-size: var(--md-sys-typescale-label-medium-size, 12px);
         font-weight: 600;
         cursor: pointer;
-        transition: all 0.2s;
+        transition: background var(--m3-effects-fast), color var(--m3-effects-fast), border-color var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
+      }
+      .filter-chip:hover:not(.active) {
+        background: var(--m3-surface-highest);
+        color: var(--m3-on-surface);
+      }
+      .filter-chip:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .filter-chip.active {
-        background: var(--primary-color, #2563eb);
-        color: var(--text-primary-color, #fff);
-        border-color: var(--primary-color, #2563eb);
+        background: var(--m3-secondary-container);
+        color: var(--m3-on-secondary-container);
+        border-color: color-mix(in srgb, var(--m3-primary) 42%, transparent);
       }
 
       .event-meta-bar {
@@ -3127,9 +3241,9 @@ class CameraDashboardCard extends LitElement {
         align-items: center;
         gap: 12px;
         padding: 10px 14px;
-        background: var(--ha-card-background, #fff);
-        border: 1px solid var(--divider-color, #e2e8f0);
-        border-radius: var(--ha-card-border-radius, 12px);
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        border-radius: var(--m3-radius-lg);
         flex-wrap: wrap;
         width: 100%;
         box-sizing: border-box;
@@ -3145,21 +3259,23 @@ class CameraDashboardCard extends LitElement {
         align-items: center;
         gap: 8px;
         flex-wrap: wrap;
-        font-size: 14px;
+        font-size: var(--md-sys-typescale-title-small-size, 14px);
         font-weight: 600;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
+        font-variant-numeric: tabular-nums;
       }
       .event-pad-pill {
         font-size: 11px;
         font-weight: 600;
-        padding: 2px 7px;
-        border-radius: 999px;
-        background: rgba(var(--rgb-primary-color, 37, 99, 235), 0.14);
-        color: var(--primary-color, #2563eb);
+        padding: 2px 8px;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-primary-container);
+        color: var(--m3-on-primary-container);
+        font-variant-numeric: tabular-nums;
       }
       .event-meta-sub {
         font-size: 12px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .event-meta-actions {
         display: flex;
@@ -3172,16 +3288,23 @@ class CameraDashboardCard extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        padding: 6px 11px;
-        border-radius: 10px;
-        border: 1px solid var(--divider-color, #e2e8f0);
-        background: var(--secondary-background-color, #f1f5f9);
-        color: var(--primary-text-color);
+        padding: 6px 12px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid var(--m3-outline-variant);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface);
         font-size: 12px;
         font-weight: 600;
         text-decoration: none;
         cursor: pointer;
-        transition: background 0.2s;
+        transition: background var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
+      }
+      .meta-action-btn:hover {
+        background: var(--m3-surface-highest);
+      }
+      .meta-action-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .meta-action-btn svg {
         width: 14px;
@@ -3215,18 +3338,18 @@ class CameraDashboardCard extends LitElement {
         position: relative;
         width: 1440px; 
         height: 12px;
-        background: var(--secondary-background-color, #e2e8f0);
-        border-radius: var(--control-circular-border-radius, 9999px);
-        box-shadow: inset 0 1px 3px rgba(0,0,0,0.1);
+        background: var(--m3-surface-highest);
+        border-radius: var(--m3-radius-full);
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
       }
       .timeline-event-block {
         position: absolute;
         top: -8px;
         bottom: -8px;
-        border-radius: var(--control-border-radius, 4px); 
+        border-radius: var(--m3-radius-sm); 
         min-width: 4px; 
         opacity: 0.95;
-        box-shadow: 0 1px 2px rgba(0,0,0,0.3);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
         pointer-events: none;
       }
       .fixed-playhead {
@@ -3235,7 +3358,7 @@ class CameraDashboardCard extends LitElement {
         top: 40px;  
         height: 40px; 
         width: 2px;
-        background: var(--primary-color, #2563eb);
+        background: var(--m3-primary);
         z-index: 10;
         pointer-events: none;
         transform: translateX(-50%);
@@ -3248,30 +3371,32 @@ class CameraDashboardCard extends LitElement {
         transform: translate(-50%, -50%);
         width: 12px;
         height: 12px;
-        background: var(--primary-color, #2563eb);
-        border-radius: 50%;
-        box-shadow: 0 0 0 4px rgba(var(--rgb-primary-color, 37, 99, 235), 0.2);
+        background: var(--m3-primary);
+        border-radius: var(--m3-radius-full);
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--m3-primary) 22%, transparent);
       }
       .playhead-tooltip {
         position: absolute;
         top: -30px;
         left: 50%;
         transform: translateX(-50%);
-        background: var(--primary-color, #2563eb);
-        color: var(--text-primary-color, #fff);
+        background: var(--m3-primary);
+        color: var(--m3-on-primary);
         font-size: 12px;
         font-weight: 600;
+        font-variant-numeric: tabular-nums;
         padding: 4px 10px;
-        border-radius: var(--control-border-radius, 8px);
+        border-radius: var(--m3-radius-sm);
         white-space: nowrap;
-        box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+        box-shadow: var(--md-sys-elevation-level1, 0 2px 6px rgba(0, 0, 0, 0.2));
       }
       .time-marker {
         position: absolute;
         top: 22px;
         font-size: 11px;
         font-weight: 500;
-        color: var(--secondary-text-color);
+        font-variant-numeric: tabular-nums;
+        color: var(--m3-on-surface-variant);
         transform: translateX(-50%);
         white-space: nowrap;
         pointer-events: none;
@@ -3281,7 +3406,7 @@ class CameraDashboardCard extends LitElement {
         top: 12px;
         width: 1px;
         height: 6px;
-        background: var(--divider-color, #cbd5e1);
+        background: var(--m3-outline-variant);
         pointer-events: none;
       }
 
@@ -3303,7 +3428,7 @@ class CameraDashboardCard extends LitElement {
         height: 6px;
       }
       .timeline-scroll::-webkit-scrollbar-thumb {
-        background: var(--divider-color);
+        background: var(--m3-outline-variant);
         border-radius: 3px;
       }
       .timeline-node {
@@ -3313,17 +3438,21 @@ class CameraDashboardCard extends LitElement {
         gap: 8px;
         cursor: pointer;
         min-width: 110px;
-        opacity: 0.6;
-        transition: all 0.2s;
+        opacity: 0.65;
+        transition: opacity var(--m3-effects-default), transform var(--m3-spatial-fast);
         flex: 0 0 auto;
       }
       .timeline-node.active, .timeline-node:hover {
         opacity: 1;
       }
+      .timeline-node:active {
+        transform: scale(0.96);
+      }
       .timeline-time {
         font-size: 12px;
         font-weight: 600;
-        color: var(--secondary-text-color);
+        font-variant-numeric: tabular-nums;
+        color: var(--m3-on-surface-variant);
       }
 
       .timeline-legend {
@@ -3340,12 +3469,12 @@ class CameraDashboardCard extends LitElement {
         gap: 6px;
         font-size: 12px;
         font-weight: 500;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .legend-dot {
         width: 10px;
         height: 10px;
-        border-radius: var(--control-border-radius, 3px);
+        border-radius: 3px;
       }
       
       .timeline-dot-wrapper {
@@ -3361,7 +3490,7 @@ class CameraDashboardCard extends LitElement {
         left: -50%;
         right: -50%;
         height: 2px;
-        background: var(--divider-color, #e2e8f0);
+        background: var(--m3-outline-variant);
         z-index: 0;
       }
       .timeline-node:first-child .timeline-dot-wrapper::before { left: 50%; }
@@ -3370,28 +3499,28 @@ class CameraDashboardCard extends LitElement {
       .timeline-dot {
         width: 12px;
         height: 12px;
-        border-radius: 50%;
-        background: var(--divider-color, #cbd5e1);
-        border: 2px solid var(--ha-card-background, #fff);
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-outline-variant);
+        border: 2px solid var(--m3-surface-low);
         z-index: 1;
-        transition: all 0.2s;
+        transition: background var(--m3-effects-fast), box-shadow var(--m3-effects-fast);
       }
       .timeline-node.active .timeline-dot {
-        background: var(--primary-color, #2563eb);
-        box-shadow: 0 0 0 3px rgba(var(--rgb-primary-color, 37, 99, 235), 0.2);
+        background: var(--m3-primary);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--m3-primary) 22%, transparent);
       }
       
       .timeline-thumb {
         position: relative;
         width: 90%;
         aspect-ratio: 16/9;
-        border-radius: 8px;
+        border-radius: var(--m3-radius-sm);
         overflow: hidden;
         border: 2px solid transparent;
-        transition: border-color 0.2s;
+        transition: border-color var(--m3-effects-fast);
       }
       .timeline-node.active .timeline-thumb {
-        border-color: var(--primary-color, #2563eb);
+        border-color: var(--m3-primary);
       }
       .timeline-thumb img {
         width: 100%;
@@ -3402,9 +3531,9 @@ class CameraDashboardCard extends LitElement {
         position: absolute;
         bottom: 4px;
         right: 4px;
-        background: rgba(0,0,0,0.6);
-        color: white;
-        border-radius: 50%;
+        background: rgba(0, 0, 0, 0.64);
+        color: #ffffff;
+        border-radius: var(--m3-radius-full);
         width: 20px;
         height: 20px;
         display: flex;
@@ -3419,10 +3548,11 @@ class CameraDashboardCard extends LitElement {
         position: absolute;
         top: 4px;
         left: 4px;
-        background: rgba(0, 0, 0, 0.7);
-        color: #fff;
+        background: rgba(0, 0, 0, 0.72);
+        color: #ffffff;
         font-size: 10px;
         font-weight: 600;
+        font-variant-numeric: tabular-nums;
         padding: 2px 5px;
         border-radius: 4px;
         line-height: 1.2;
@@ -3430,7 +3560,7 @@ class CameraDashboardCard extends LitElement {
       .timeline-caption {
         font-size: 11px;
         font-weight: 500;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         max-width: 100px;
         white-space: nowrap;
         overflow: hidden;
@@ -3441,12 +3571,12 @@ class CameraDashboardCard extends LitElement {
       .control-pill {
         display: flex;
         flex-direction: row;
-        background: var(--card-background-color, #fff);
-        border: 1px solid var(--divider-color, #e2e8f0);
-        border-radius: 32px;
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        border-radius: var(--m3-radius-full);
         padding: 4px;
         gap: 4px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+        box-shadow: var(--md-sys-elevation-level1, 0 2px 6px rgba(0, 0, 0, 0.08));
         align-items: center;
         justify-content: center;
         margin-bottom: 4px;
@@ -3454,34 +3584,41 @@ class CameraDashboardCard extends LitElement {
       .control-btn {
         background: transparent;
         border: none;
-        border-radius: 50%;
+        border-radius: var(--m3-radius-full);
         width: 40px;
         height: 40px;
         display: flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        color: var(--primary-text-color);
-        transition: all 0.2s;
+        color: var(--m3-on-surface);
+        transition: background var(--m3-effects-fast), color var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
+      }
+      .control-btn:hover:not(.active):not(.active-warning):not(.active-danger) {
+        background: var(--m3-state-hover);
+      }
+      .control-btn:active {
+        border-radius: var(--m3-radius-md);
+        transform: scale(0.92);
       }
       .control-btn.active {
-        background: var(--primary-color, #2563eb);
-        color: var(--text-primary-color, #fff);
+        background: var(--m3-primary);
+        color: var(--m3-on-primary);
       }
       .control-btn.active-warning {
-        background: var(--warning-color, #f59e0b);
-        color: #fff;
-        box-shadow: 0 0 10px rgba(245, 158, 11, 0.4);
+        background: var(--m3-warn);
+        color: #ffffff;
+        box-shadow: 0 0 10px color-mix(in srgb, var(--m3-warn) 40%, transparent);
       }
       .control-btn.active-danger {
-        background: var(--error-color, #ef4444);
-        color: #fff;
+        background: var(--m3-danger);
+        color: #ffffff;
         animation: pulse-danger 2s infinite;
       }
       .pill-divider {
         width: 1px;
         height: 28px;
-        background: var(--divider-color, #e2e8f0);
+        background: var(--m3-outline-variant);
         margin: 0 4px;
         align-self: center;
       }
@@ -3497,24 +3634,25 @@ class CameraDashboardCard extends LitElement {
         flex-shrink: 0;
       }
       .zoom-panel {
-        background: var(--md-sys-color-surface-variant, var(--secondary-background-color, #f1f5f9));
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
         border-radius: 24px;
         padding: 12px 8px;
         width: 44px;
         height: 160px;
         display: flex;
         justify-content: center;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+        box-shadow: var(--md-sys-elevation-level1, 0 2px 6px rgba(0, 0, 0, 0.06));
       }
       .vertical-slider {
         -webkit-appearance: slider-vertical;
         width: 8px;
         height: 95px;
         margin: 8px 0;
-        background: var(--md-sys-color-surface, var(--divider-color, #e2e8f0));
+        background: var(--m3-surface-highest);
         border-radius: 4px;
         outline: none;
-        accent-color: var(--md-sys-color-primary, var(--primary-color, #2563eb));
+        accent-color: var(--m3-primary);
       }
       .dpad-container {
         display: grid;
@@ -3523,29 +3661,34 @@ class CameraDashboardCard extends LitElement {
         gap: 6px;
         align-items: center;
         justify-items: center;
-        background: var(--md-sys-color-surface-variant, var(--secondary-background-color, #f1f5f9));
-        border-radius: 50%;
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        border-radius: var(--m3-radius-full);
         padding: 12px;
         box-sizing: border-box;
       }
       .dpad-btn {
         width: 42px;
         height: 42px;
-        border-radius: 50%;
-        border: none;
-        background: var(--md-sys-color-surface, var(--card-background-color, #fff));
-        color: var(--md-sys-color-on-surface, var(--primary-text-color));
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 45%, transparent);
+        background: var(--m3-surface-low);
+        color: var(--m3-on-surface);
+        box-shadow: var(--md-sys-elevation-level1, 0 2px 4px rgba(0, 0, 0, 0.1));
         display: flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        transition: background 0.2s, transform 0.1s;
+        transition: background var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
         touch-action: none; 
         user-select: none;  
       }
+      .dpad-btn:hover {
+        background: var(--m3-surface-highest);
+      }
       .dpad-btn:active {
-        background: var(--md-sys-color-secondary-container, var(--divider-color, #e2e8f0));
+        background: var(--m3-secondary-container);
+        border-radius: var(--m3-radius-md);
         transform: scale(0.92);
       }
       .dpad-up { grid-column: 2; grid-row: 1; }
@@ -3563,43 +3706,51 @@ class CameraDashboardCard extends LitElement {
         max-width: 200px;
       }
       .action-btn {
-        background: var(--primary-color, #2563eb);
-        color: var(--text-primary-color, #fff);
+        background: var(--m3-primary);
+        color: var(--m3-on-primary);
         border: none;
-        border-radius: var(--control-border-radius, 12px);
+        border-radius: var(--m3-radius-full);
         padding: 0 20px;
         height: 48px; 
         width: 100%;
         font-weight: 600;
-        font-size: 14px;
+        font-size: var(--md-sys-typescale-label-large-size, 14px);
         cursor: pointer;
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-        transition: all 0.2s;
+        box-shadow: var(--md-sys-elevation-level1, 0 1px 3px rgba(0, 0, 0, 0.1));
+        transition: background var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
         white-space: nowrap; 
       }
-      .action-btn:active { transform: scale(0.98); }
+      .action-btn:active {
+        border-radius: var(--m3-radius-md);
+        transform: scale(0.97);
+      }
       .action-btn.secondary {
-        background: var(--secondary-background-color, #f1f5f9);
-        color: var(--primary-text-color);
-        border: 1px solid var(--divider-color);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface);
+        border: 1px solid var(--m3-outline-variant);
+      }
+      .action-btn.secondary:hover {
+        background: var(--m3-surface-highest);
       }
 
       .card-panel {
-        background: var(--ha-card-background, #fff);
-        border: 1px solid var(--divider-color, #e2e8f0);
-        border-radius: var(--ha-card-border-radius, 12px);
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        border-radius: var(--m3-radius-lg);
         padding: 16px;
         flex-shrink: 0;
       }
       .panel-header {
         margin: 0 0 16px 0;
         padding-bottom: 8px;
-        border-bottom: 1px solid var(--divider-color, #e2e8f0);
-        font-size: 14px;
-        color: var(--secondary-text-color);
+        border-bottom: 1px solid var(--m3-outline-variant);
+        font-family: var(--ha-font-family-heading, var(--font-family, inherit));
+        font-size: var(--md-sys-typescale-label-large-size, 14px);
+        font-weight: 700;
+        color: var(--m3-on-surface-variant);
       }
       .spacer { height: 24px; }
       .diag-row {
@@ -3607,7 +3758,7 @@ class CameraDashboardCard extends LitElement {
         justify-content: space-between;
         align-items: center;
         padding: 12px 0;
-        border-bottom: 1px solid var(--divider-color, #e2e8f0);
+        border-bottom: 1px solid var(--m3-outline-variant);
       }
       .diag-row:last-child {
         border-bottom: none;
@@ -3615,68 +3766,127 @@ class CameraDashboardCard extends LitElement {
       }
       .slider-row {
         padding: 12px 0;
-        border-bottom: 1px solid var(--divider-color, #e2e8f0);
+        border-bottom: 1px solid var(--m3-outline-variant);
       }
       .slider-row:last-child { border-bottom: none; }
+      .slider-value {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--m3-primary);
+        font-variant-numeric: tabular-nums;
+      }
+      .firmware-badge {
+        font-size: 12px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .firmware-badge.update {
+        color: var(--m3-warn);
+        background: color-mix(in srgb, var(--m3-warn) 16%, transparent);
+        padding: 4px 10px;
+        border-radius: var(--m3-radius-full);
+      }
+      .firmware-badge.current {
+        color: var(--m3-good);
+      }
 
       .toggle-btn {
         width: 44px;
         height: 24px;
-        border-radius: 12px;
-        background: var(--disabled-color, #cbd5e1);
-        border: none;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-surface-highest);
+        border: 1px solid var(--m3-outline-variant);
         position: relative;
         padding: 0;
-        transition: background 0.2s;
+        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast), transform var(--m3-spatial-fast);
         cursor: pointer;
       }
-      .toggle-btn.active { background: var(--primary-color, #2563eb); }
+      .toggle-btn.active {
+        background: var(--m3-primary);
+        border-color: var(--m3-primary);
+      }
+      .toggle-btn:active {
+        transform: scale(0.95);
+      }
       .toggle-thumb {
-        width: 20px;
-        height: 20px;
-        border-radius: 50%;
-        background: #fff;
+        width: 18px;
+        height: 18px;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-on-surface-variant);
         position: absolute;
         top: 2px;
         left: 2px;
-        transition: left 0.2s;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        transition: left var(--m3-spatial-fast), background var(--m3-effects-fast);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
       }
-      .toggle-thumb.active { left: 22px; }
+      .toggle-thumb.active {
+        left: 22px;
+        background: var(--m3-on-primary);
+      }
 
       .modal-overlay {
         position: absolute;
         inset: 0;
-        background: rgba(0, 0, 0, 0.4);
+        background: rgba(0, 0, 0, 0.48);
         backdrop-filter: blur(2px);
         z-index: 10;
         display: flex;
         align-items: flex-end;
         justify-content: center;
-        border-radius: 24px 24px 0 0;
+        border-radius: var(--m3-radius-card) var(--m3-radius-card) 0 0;
         overflow: hidden;
+        animation: fadeIn var(--m3-effects-fast);
       }
       .modal-content {
-        background: var(--ha-card-background, #fff);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface);
         width: 100%;
-        padding: 24px;
-        border-radius: 24px 24px 0 0;
-        box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.1);
+        padding: 20px 24px 24px;
+        border-radius: var(--m3-radius-card) var(--m3-radius-card) 0 0;
+        box-shadow: var(--md-sys-elevation-level3, 0 -4px 20px rgba(0, 0, 0, 0.18));
+        animation: slideUp var(--m3-spatial-default);
       }
       .modal-header {
         display: flex;
-        justify-content: space-between;
+        justify-content: flex-start;
         align-items: center;
-        margin-bottom: 16px;
+        gap: 10px;
+        margin-bottom: 14px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--m3-outline-variant);
       }
-      .modal-header h3 { margin: 0; font-size: 18px; font-weight: 600; }
-      .modal-header button {
-        background: none;
+      .modal-header h3 {
+        margin: 0;
+        font-family: var(--ha-font-family-heading, var(--font-family, inherit));
+        font-size: var(--md-sys-typescale-title-large-size, 18px);
+        font-weight: var(--md-sys-typescale-emphasized-title-large-weight, 600);
+        color: var(--m3-on-surface);
+      }
+      .close-button {
+        background: transparent;
         border: none;
+        width: 40px;
+        height: 40px;
+        padding: 0;
         cursor: pointer;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--m3-radius-full);
+        flex-shrink: 0;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
       }
+      .close-button:hover {
+        background-color: var(--m3-state-hover);
+        color: var(--m3-on-surface);
+      }
+      .close-button:active {
+        background-color: var(--m3-state-press);
+        border-radius: var(--m3-radius-md);
+        transform: scale(0.92);
+      }
+      .close-button ha-icon { --mdc-icon-size: 20px; }
       .modal-body {
         display: flex;
         flex-direction: column;
@@ -3687,45 +3897,54 @@ class CameraDashboardCard extends LitElement {
       }
       .modal-opt-btn {
         width: 100%;
-        padding: 16px 20px;
-        border-radius: 12px;
-        border: none;
+        padding: 14px 18px;
+        border-radius: var(--m3-radius-md);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
         font-size: 14px;
         font-weight: 600;
         cursor: pointer;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        background: var(--secondary-background-color, #f1f5f9);
-        color: var(--primary-text-color);
+        background: var(--m3-surface);
+        color: var(--m3-on-surface);
+        transition: background var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
+      }
+      .modal-opt-btn:hover:not(.active) {
+        background: var(--m3-surface-highest);
+      }
+      .modal-opt-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.98);
       }
       .modal-opt-btn.active {
-        background: var(--primary-color, #2563eb);
-        color: var(--text-primary-color, #fff);
+        background: var(--m3-primary);
+        color: var(--m3-on-primary);
+        border-color: var(--m3-primary);
       }
       
       .btn-confirm {
-        background: var(--warning-color, #f59e0b) !important;
-        color: #fff !important;
-        border-color: var(--warning-color, #f59e0b) !important;
+        background: color-mix(in srgb, var(--m3-warn) 18%, var(--m3-surface)) !important;
+        color: var(--m3-warn) !important;
+        border-color: var(--m3-warn) !important;
         animation: pulse-warning 1.5s infinite;
       }
       .btn-success {
-        background: var(--success-color, #10b981) !important;
-        color: #fff !important;
-        border-color: var(--success-color, #10b981) !important;
+        background: color-mix(in srgb, var(--m3-good) 18%, var(--m3-surface)) !important;
+        color: var(--m3-good) !important;
+        border-color: var(--m3-good) !important;
       }
 
       @keyframes pulse-warning {
-        0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
-        70% { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0); }
-        100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+        0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--m3-warn) 40%, transparent); }
+        70% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--m3-warn) 0%, transparent); }
+        100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--m3-warn) 0%, transparent); }
       }
 
       @keyframes pulse-danger {
-        0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }
-        70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
-        100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--m3-danger) 60%, transparent); }
+        70% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--m3-danger) 0%, transparent); }
+        100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--m3-danger) 0%, transparent); }
       }
       @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
       @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
@@ -3798,6 +4017,16 @@ class CameraDashboardCard extends LitElement {
       @media (max-width: 380px) {
         .nav { gap: 8px; }
       }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
     `;
   }
 }
@@ -3839,7 +4068,7 @@ class CameraDashboardEditor extends LitElement {
   render() {
     if (!this.hass || !this._config) return html``;
     return html`
-      <div style="padding: 16px;">
+      <div class="editor-container">
         <ha-form
           .hass=${this.hass}
           .data=${this._config}
@@ -3848,6 +4077,20 @@ class CameraDashboardEditor extends LitElement {
           @value-changed=${this._valueChanged}
         ></ha-form>
       </div>
+    `;
+  }
+
+  static get styles() {
+    return css`
+      .editor-container {
+        padding: 12px 0;
+        color: var(--md-sys-color-on-surface, var(--primary-text-color));
+        font-family: var(--ha-font-family-body, var(--font-family, inherit));
+      }
+      ha-form {
+        display: block;
+        width: 100%;
+      }
     `;
   }
 }
