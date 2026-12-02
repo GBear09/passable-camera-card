@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.3.0";
+const CARD_VERSION = "1.3.1";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -3030,55 +3030,92 @@ class CameraDashboardCard extends LitElement {
       }
 
       .nav {
-        display: flex;
-        justify-content: center;
-        gap: 12px;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 2px;
         padding: 0 16px 12px 16px;
         margin-bottom: 12px;
         border-bottom: 1px solid var(--m3-outline-variant);
+        width: 100%;
         flex-shrink: 0;
+        box-sizing: border-box;
       }
       .nav-btn {
         position: relative;
         overflow: hidden;
+        min-width: 0;
         min-height: 40px;
-        padding: 8px 16px;
-        border-radius: var(--m3-radius-full);
-        border: none;
+        padding: 8px 4px;
+        border-radius: 8px;
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 45%, transparent);
         cursor: pointer;
         display: flex;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
-        background: transparent;
+        gap: 3px;
+        background: var(--m3-surface-highest);
         color: var(--m3-on-surface-variant);
-        transition: background var(--m3-effects-default), color var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
+        font-family: inherit;
+        text-align: center;
+        user-select: none;
+        box-sizing: border-box;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast), border-color var(--m3-effects-fast);
+      }
+      .nav-btn:first-child {
+        border-start-start-radius: var(--m3-radius-full);
+        border-end-start-radius: var(--m3-radius-full);
+      }
+      .nav-btn:last-child {
+        border-start-end-radius: var(--m3-radius-full);
+        border-end-end-radius: var(--m3-radius-full);
+      }
+      .nav-btn ha-icon {
+        --mdc-icon-size: 16px;
+        flex-shrink: 0;
       }
       .nav-btn.active {
+        border-radius: var(--m3-radius-full);
         background: var(--m3-secondary-container);
         color: var(--m3-on-secondary-container);
-        box-shadow: var(--md-sys-elevation-level1, 0 1px 3px rgba(0, 0, 0, 0.12));
+        border-color: color-mix(in srgb, var(--m3-primary) 40%, transparent);
+        box-shadow: var(--md-sys-elevation-level1, 0 2px 6px rgba(0, 0, 0, 0.14));
+      }
+      .nav-btn.active ha-icon {
+        color: var(--m3-on-secondary-container);
       }
       .nav-btn:hover:not(.active) {
         background: var(--m3-state-hover);
         color: var(--m3-on-surface);
       }
       .nav-btn:active {
-        border-radius: var(--m3-radius-md);
-        transform: scale(0.95);
+        border-radius: 10px;
+        transform: scale(0.96);
       }
       .nav-btn-text {
-        max-width: 0;
-        opacity: 0;
+        display: block;
+        max-width: 100%;
+        opacity: 1;
         overflow: hidden;
+        text-overflow: ellipsis;
         white-space: nowrap;
-        transition: max-width var(--m3-spatial-fast), opacity var(--m3-effects-fast), margin-left var(--m3-spatial-fast);
         font-weight: 600;
-        font-size: var(--md-sys-typescale-label-large-size, 13px);
+        font-size: 0.72rem;
+        line-height: 1.15;
       }
       .nav-btn-text.active {
-        max-width: 80px;
-        opacity: 1;
-        margin-left: 8px;
+        font-weight: 700;
+      }
+      @media (max-width: 460px) {
+        .nav-btn {
+          padding: 7px 3px;
+        }
+        .nav-btn ha-icon {
+          --mdc-icon-size: 15px;
+        }
+        .nav-btn-text {
+          font-size: 0.68rem;
+        }
       }
 
       .content-area {
