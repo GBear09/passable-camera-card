@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.2.0";
+const CARD_VERSION = "1.3.0";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -23,38 +23,38 @@ console.info(
 );
 
 
-// --- INLINE ICONS (Lucide) ---
+// --- MDI ICONS ---
 const Icons = {
-  History: html`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>`,
-  Calendar: html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>`,
-  Video: html`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>`,
-  Sliders: html`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>`,
-  Settings: html`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>`,
-  Target: html`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg>`,
-  Activity: html`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>`,
-  ChevronUp: html`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>`,
-  ChevronDown: html`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>`,
-  ChevronLeft: html`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>`,
-  ChevronRight: html`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>`,
-  User: html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>`,
-  Car: html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 16H9m10 0h3v-3.15a1 1 0 0 0-.84-.99L16 11l-2.7-3.6a2 2 0 0 0-1.6-.8H9.3a2 2 0 0 0-1.6.8L5 11l-5.16.86a1 1 0 0 0-.84.99V16h3m10 0a2 2 0 1 1-4 0m4 0a2 2 0 1 0-4 0m-6 0a2 2 0 1 1-4 0m4 0a2 2 0 1 0-4 0"></path></svg>`,
-  Dog: html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5.172C10 3.782 8.423 2.679 6.5 3c-2.823.47-4.113 6.006-4 7 .08.7.36 1.13.92 1.58A5 5 0 0 0 4 15c.67 0 1.25-.33 1.63-.8.2.22.42.42.67.6.64.45 1.48.69 2.45.69 2.92 0 5.25-2.24 5.25-5 0-1.42-.6-2.72-1.6-3.62C11.85 6.27 10.95 5.56 10 5.172z"></path><path d="M12.5 16.5A5.5 5.5 0 0 1 18 22h4a2 2 0 0 0 2-2v-4.5a3.5 3.5 0 0 0-3.5-3.5h-1v-2a2 2 0 0 0-2-2h-3"></path><path d="M10 11.5v-3"></path><path d="M14 11.5v-3"></path></svg>`,
-  ZoomIn: html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>`,
-  X_Lg: html`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`,
-  Check: html`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`,
-  Lightbulb: html`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1.3.5 2.6 1.5 3.5.8.8 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>`,
-  Siren: html`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 12a5 5 0 0 1 5-5v0a5 5 0 0 1 5 5v6H7v-6Z"/><path d="M12 2v3"/><path d="M5 4.5l1.5 2.5"/><path d="M19 4.5l-1.5 2.5"/><path d="M2 13h2"/><path d="M20 13h2"/></svg>`,
-  Play: html`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>`,
-  Pause: html`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`,
-  Mic: html`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>`,
-  MicOff: html`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"></line><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"></path><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>`,
-  Volume2: html`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>`,
-  VolumeX: html`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>`,
-  Maximize: html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"></path><path d="M21 8V5a2 2 0 0 0-2-2h-3"></path><path d="M3 16v3a2 2 0 0 0 2 2h3"></path><path d="M16 21h3a2 2 0 0 0 2-2v-3"></path></svg>`,
-  Minimize: html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3"></path><path d="M21 8h-3a2 2 0 0 1-2-2V3"></path><path d="M3 16h3a2 2 0 0 1 2 2v3"></path><path d="M16 21v-3a2 2 0 0 1 2-2h3"></path></svg>`,
-  RefreshCw: html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>`,
-  Download: html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>`,
-  ExternalLink: html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>`,
+  History: html`<ha-icon icon="mdi:history" style="--mdc-icon-size: 20px;"></ha-icon>`,
+  Calendar: html`<ha-icon icon="mdi:calendar" style="--mdc-icon-size: 16px;"></ha-icon>`,
+  Video: html`<ha-icon icon="mdi:video" style="--mdc-icon-size: 20px;"></ha-icon>`,
+  Sliders: html`<ha-icon icon="mdi:tune" style="--mdc-icon-size: 20px;"></ha-icon>`,
+  Settings: html`<ha-icon icon="mdi:cog" style="--mdc-icon-size: 20px;"></ha-icon>`,
+  Target: html`<ha-icon icon="mdi:target" style="--mdc-icon-size: 20px;"></ha-icon>`,
+  Activity: html`<ha-icon icon="mdi:motion-sensor" style="--mdc-icon-size: 20px;"></ha-icon>`,
+  ChevronUp: html`<ha-icon icon="mdi:chevron-up" style="--mdc-icon-size: 24px;"></ha-icon>`,
+  ChevronDown: html`<ha-icon icon="mdi:chevron-down" style="--mdc-icon-size: 24px;"></ha-icon>`,
+  ChevronLeft: html`<ha-icon icon="mdi:chevron-left" style="--mdc-icon-size: 24px;"></ha-icon>`,
+  ChevronRight: html`<ha-icon icon="mdi:chevron-right" style="--mdc-icon-size: 24px;"></ha-icon>`,
+  User: html`<ha-icon icon="mdi:account" style="--mdc-icon-size: 18px;"></ha-icon>`,
+  Car: html`<ha-icon icon="mdi:car" style="--mdc-icon-size: 18px;"></ha-icon>`,
+  Dog: html`<ha-icon icon="mdi:dog" style="--mdc-icon-size: 18px;"></ha-icon>`,
+  ZoomIn: html`<ha-icon icon="mdi:magnify-plus-outline" style="--mdc-icon-size: 18px;"></ha-icon>`,
+  X_Lg: html`<ha-icon icon="mdi:close" style="--mdc-icon-size: 24px;"></ha-icon>`,
+  Check: html`<ha-icon icon="mdi:check" style="--mdc-icon-size: 20px;"></ha-icon>`,
+  Lightbulb: html`<ha-icon icon="mdi:lightbulb-outline" style="--mdc-icon-size: 20px;"></ha-icon>`,
+  Siren: html`<ha-icon icon="mdi:alarm-light-outline" style="--mdc-icon-size: 20px;"></ha-icon>`,
+  Play: html`<ha-icon icon="mdi:play" style="--mdc-icon-size: 20px;"></ha-icon>`,
+  Pause: html`<ha-icon icon="mdi:pause" style="--mdc-icon-size: 20px;"></ha-icon>`,
+  Mic: html`<ha-icon icon="mdi:microphone" style="--mdc-icon-size: 20px;"></ha-icon>`,
+  MicOff: html`<ha-icon icon="mdi:microphone-off" style="--mdc-icon-size: 20px;"></ha-icon>`,
+  Volume2: html`<ha-icon icon="mdi:volume-high" style="--mdc-icon-size: 20px;"></ha-icon>`,
+  VolumeX: html`<ha-icon icon="mdi:volume-off" style="--mdc-icon-size: 20px;"></ha-icon>`,
+  Maximize: html`<ha-icon icon="mdi:fullscreen" style="--mdc-icon-size: 18px;"></ha-icon>`,
+  Minimize: html`<ha-icon icon="mdi:fullscreen-exit" style="--mdc-icon-size: 18px;"></ha-icon>`,
+  RefreshCw: html`<ha-icon icon="mdi:refresh" style="--mdc-icon-size: 16px;"></ha-icon>`,
+  Download: html`<ha-icon icon="mdi:download" style="--mdc-icon-size: 16px;"></ha-icon>`,
+  ExternalLink: html`<ha-icon icon="mdi:open-in-new" style="--mdc-icon-size: 16px;"></ha-icon>`,
 };
 
 function formatSettingName(val) {
@@ -1258,6 +1258,7 @@ class CameraDashboardCard extends LitElement {
           this._activeTab = id;
         }}
       >
+        <ha-ripple></ha-ripple>
         ${icon}
         <span class="nav-btn-text ${active ? "active" : ""}">${label}</span>
       </button>
@@ -1296,10 +1297,10 @@ class CameraDashboardCard extends LitElement {
   _renderDpad(prefix = "dpad") {
     return html`
       <div class="${prefix}-container">
-        <button class="${prefix}-btn ${prefix}-up" @pointerdown=${(e) => this._startPtz(e, this._entities.ptz_up)} @pointerup=${(e) => this._stopPtz(e)} @pointercancel=${(e) => this._stopPtz(e)}>${Icons.ChevronUp}</button>
-        <button class="${prefix}-btn ${prefix}-left" @pointerdown=${(e) => this._startPtz(e, this._entities.ptz_left)} @pointerup=${(e) => this._stopPtz(e)} @pointercancel=${(e) => this._stopPtz(e)}>${Icons.ChevronLeft}</button>
-        <button class="${prefix}-btn ${prefix}-right" @pointerdown=${(e) => this._startPtz(e, this._entities.ptz_right)} @pointerup=${(e) => this._stopPtz(e)} @pointercancel=${(e) => this._stopPtz(e)}>${Icons.ChevronRight}</button>
-        <button class="${prefix}-btn ${prefix}-down" @pointerdown=${(e) => this._startPtz(e, this._entities.ptz_down)} @pointerup=${(e) => this._stopPtz(e)} @pointercancel=${(e) => this._stopPtz(e)}>${Icons.ChevronDown}</button>
+        <button class="${prefix}-btn ${prefix}-up" @pointerdown=${(e) => this._startPtz(e, this._entities.ptz_up)} @pointerup=${(e) => this._stopPtz(e)} @pointercancel=${(e) => this._stopPtz(e)}><ha-ripple></ha-ripple>${Icons.ChevronUp}</button>
+        <button class="${prefix}-btn ${prefix}-left" @pointerdown=${(e) => this._startPtz(e, this._entities.ptz_left)} @pointerup=${(e) => this._stopPtz(e)} @pointercancel=${(e) => this._stopPtz(e)}><ha-ripple></ha-ripple>${Icons.ChevronLeft}</button>
+        <button class="${prefix}-btn ${prefix}-right" @pointerdown=${(e) => this._startPtz(e, this._entities.ptz_right)} @pointerup=${(e) => this._stopPtz(e)} @pointercancel=${(e) => this._stopPtz(e)}><ha-ripple></ha-ripple>${Icons.ChevronRight}</button>
+        <button class="${prefix}-btn ${prefix}-down" @pointerdown=${(e) => this._startPtz(e, this._entities.ptz_down)} @pointerup=${(e) => this._stopPtz(e)} @pointercancel=${(e) => this._stopPtz(e)}><ha-ripple></ha-ripple>${Icons.ChevronDown}</button>
       </div>
     `;
   }
@@ -1476,17 +1477,17 @@ class CameraDashboardCard extends LitElement {
                         ? html`
                             <div class="control-pill">
                               ${this._entities.floodlight
-                                ? html`<button class="control-btn ${lightState === "on" ? "active-warning" : ""}" @click=${() => this._toggleSwitch(this._entities.floodlight, lightState)} title="Toggle Floodlight">${Icons.Lightbulb}</button>`
+                                ? html`<button class="control-btn ${lightState === "on" ? "active-warning" : ""}" @click=${() => this._toggleSwitch(this._entities.floodlight, lightState)} title="Toggle Floodlight"><ha-ripple></ha-ripple>${Icons.Lightbulb}</button>`
                                 : ""}
                               ${this._entities.siren
-                                ? html`<button class="control-btn ${sirenState === "on" ? "active-danger" : ""}" @click=${() => this._toggleSiren()} title="Toggle Siren">${Icons.Siren}</button>`
+                                ? html`<button class="control-btn ${sirenState === "on" ? "active-danger" : ""}" @click=${() => this._toggleSiren()} title="Toggle Siren"><ha-ripple></ha-ripple>${Icons.Siren}</button>`
                                 : ""}
                               ${showLeftPill && showRightPill ? html`<div class="pill-divider"></div>` : ""}
                               ${this._entities.auto_track
-                                ? html`<button class="control-btn ${trackState === "on" ? "active" : ""}" @click=${() => this._toggleSwitch(this._entities.auto_track, trackState)} title="Auto Tracking">${Icons.Target}</button>`
+                                ? html`<button class="control-btn ${trackState === "on" ? "active" : ""}" @click=${() => this._toggleSwitch(this._entities.auto_track, trackState)} title="Auto Tracking"><ha-ripple></ha-ripple>${Icons.Target}</button>`
                                 : ""}
                               ${this._entities.guard_return
-                                ? html`<button class="control-btn ${this.hass.states[this._entities.guard_return]?.state === "on" ? "active" : ""}" @click=${() => this._toggleSwitch(this._entities.guard_return, this.hass.states[this._entities.guard_return]?.state)} title="Guard Return"><ha-icon icon="mdi:shield-home-outline" style="--mdc-icon-size: 20px;"></ha-icon></button>`
+                                ? html`<button class="control-btn ${this.hass.states[this._entities.guard_return]?.state === "on" ? "active" : ""}" @click=${() => this._toggleSwitch(this._entities.guard_return, this.hass.states[this._entities.guard_return]?.state)} title="Guard Return"><ha-ripple></ha-ripple><ha-icon icon="mdi:shield-home-outline" style="--mdc-icon-size: 20px;"></ha-icon></button>`
                                 : ""}
                             </div>
                           `
@@ -1495,6 +1496,7 @@ class CameraDashboardCard extends LitElement {
                       ${showPTZ && showGuardGoTo
                         ? html`
                             <button class="action-btn" @click=${() => this._trigger(this._entities.guard_go_to)}>
+                              <ha-ripple></ha-ripple>
                               <ha-icon icon="mdi:target" style="margin-right: 6px;"></ha-icon> Go to Guard
                             </button>
                           `
@@ -1503,6 +1505,7 @@ class CameraDashboardCard extends LitElement {
                       ${showPTZ && showGuardSet
                         ? html`
                             <button class="action-btn secondary ${this._btnStates['guard_set'] === 'confirm' ? 'btn-confirm' : this._btnStates['guard_set'] === 'success' ? 'btn-success' : ''}" @click=${() => this._handleSafeAction('guard_set', this._entities.guard_set)}>
+                              <ha-ripple></ha-ripple>
                               ${this._btnStates['guard_set'] === 'confirm' ? 'Tap to Confirm' : this._btnStates['guard_set'] === 'success' ? 'Guard Point Set!' : 'Set Guard Point'}
                             </button>
                           `
@@ -1615,9 +1618,9 @@ class CameraDashboardCard extends LitElement {
 
       <div class="history-controls-panel">
         <div class="history-toolbar">
-          <div class="history-toggle-wrap">
-            <button class="history-toggle-btn ${this._historyMode === 'events' ? 'active' : ''}" @click=${() => (this._historyMode = 'events')}>Events</button>
-            <button class="history-toggle-btn ${this._historyMode === 'timeline' ? 'active' : ''}" @click=${() => (this._historyMode = 'timeline')}>Timeline</button>
+          <div class="history-toggle-wrap" role="group" aria-label="History Mode">
+            <button class="history-toggle-btn ${this._historyMode === 'events' ? 'active' : ''}" @click=${() => (this._historyMode = 'events')}><ha-ripple></ha-ripple>Events</button>
+            <button class="history-toggle-btn ${this._historyMode === 'timeline' ? 'active' : ''}" @click=${() => (this._historyMode = 'timeline')}><ha-ripple></ha-ripple>Timeline</button>
           </div>
 
           <div class="history-date-actions">
@@ -1643,6 +1646,7 @@ class CameraDashboardCard extends LitElement {
               aria-label="Refresh events"
               @click=${() => this._fetchEvents(true)}
             >
+              <ha-ripple></ha-ripple>
               ${Icons.RefreshCw}
             </button>
           </div>
@@ -1651,15 +1655,18 @@ class CameraDashboardCard extends LitElement {
         ${this._historyMode === "events" && this._events.length > 0 ? html`
           <div class="filter-chips-row">
             <button class="filter-chip ${this._eventFilter === 'all' ? 'active' : ''}" @click=${() => this._setEventFilter("all")}>
+              <ha-ripple></ha-ripple>
               All (${this._events.length})
             </button>
             ${labelList.map(([label, count]) => html`
               <button class="filter-chip ${this._eventFilter === label ? 'active' : ''}" @click=${() => this._setEventFilter(label)}>
+                <ha-ripple></ha-ripple>
                 ${formatSettingName(label)} (${count})
               </button>
             `)}
             ${hasZonedEvents ? html`
               <button class="filter-chip ${this._zoneOnlyFilter ? 'active' : ''}" @click=${() => this._toggleZoneFilter()}>
+                <ha-ripple></ha-ripple>
                 In Zone
               </button>
             ` : ''}
@@ -1673,9 +1680,11 @@ class CameraDashboardCard extends LitElement {
         ${this._historyMode === "timeline" ? html`
           <div class="timeline-controls" style="display: flex; justify-content: center; gap: 12px; margin: 12px 0;">
             <button class="action-btn" style="flex: 1; justify-content: center;" @click=${() => this._skipTimeline(-10)}>
+              <ha-ripple></ha-ripple>
               <ha-icon icon="mdi:rewind-10" style="margin-right: 4px;"></ha-icon> -10s
             </button>
             <button class="action-btn" style="flex: 1; justify-content: center;" @click=${() => this._skipTimeline(10)}>
+              <ha-ripple></ha-ripple>
               +10s <ha-icon icon="mdi:fast-forward-10" style="margin-left: 4px;"></ha-icon>
             </button>
           </div>
@@ -1724,6 +1733,7 @@ class CameraDashboardCard extends LitElement {
               this._historyMode = "timeline";
             }}
           >
+            <ha-ripple></ha-ripple>
             ${Icons.History}
             <span>Timeline</span>
           </button>
@@ -1736,6 +1746,7 @@ class CameraDashboardCard extends LitElement {
               rel="noopener"
               title="Download Clip"
             >
+              <ha-ripple></ha-ripple>
               ${Icons.Download}
               <span>Clip</span>
             </a>
@@ -2034,6 +2045,7 @@ class CameraDashboardCard extends LitElement {
               this._selectedEvent = ev;
               this._timelineCursorTime = null;
             }}>
+              <ha-ripple></ha-ripple>
               <div class="timeline-time">${timeStr}</div>
               <div class="timeline-dot-wrapper"><div class="timeline-dot"></div></div>
               <div class="timeline-thumb">
@@ -2230,6 +2242,7 @@ class CameraDashboardCard extends LitElement {
               style="width: 100%;"
               @click=${() => this._handleSafeAction('ptz_cal', this._entities.ptz_calibrate)}
             >
+              <ha-ripple></ha-ripple>
               ${this._btnStates['ptz_cal'] === 'confirm' ? 'Confirm Calibration?' : this._btnStates['ptz_cal'] === 'success' ? 'Calibration Started!' : 'Calibrate PTZ'}
             </button>
           ` : ''}
@@ -2240,6 +2253,7 @@ class CameraDashboardCard extends LitElement {
               style="width: 100%; color: var(--error-color, #ef4444); border-color: rgba(239, 68, 68, 0.3);"
               @click=${() => this._handleSafeAction('restart', this._entities.restart)}
             >
+              <ha-ripple></ha-ripple>
               <ha-icon icon="mdi:restart" style="margin-right: 6px; --mdc-icon-size: 18px;"></ha-icon>
               ${this._btnStates['restart'] === 'confirm' ? 'Confirm Restart Camera?' : this._btnStates['restart'] === 'success' ? 'Restarting Camera...' : 'Restart Camera'}
             </button>
@@ -2299,27 +2313,36 @@ class CameraDashboardCard extends LitElement {
     const ent = this.hass.states[entity_id];
     if (!ent) return "";
 
-    const min = ent.attributes?.min || 0;
-    const max = ent.attributes?.max || 100;
-    const step = ent.attributes?.step || 1;
+    const min = Number(ent.attributes?.min ?? 0);
+    const max = Number(ent.attributes?.max ?? 100);
+    const step = Number(ent.attributes?.step ?? 1);
     const currentVal = this._sliderVals[entity_id] !== undefined ? this._sliderVals[entity_id] : ent.state;
+    const numVal = Number(currentVal);
+    const pct = max > min && !isNaN(numVal) ? Math.max(0, Math.min(100, ((numVal - min) / (max - min)) * 100)) : 0;
 
     return html`
       <div class="slider-row">
-        <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+        <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
           <span style="font-size: 14px; font-weight: 500; display:flex; align-items:center; gap:8px;">${iconHtml || ""} ${label}</span>
           <span class="slider-value">${currentVal}</span>
         </div>
-        <input
-          type="range"
-          min="${min}"
-          max="${max}"
-          step="${step}"
-          .value=${currentVal}
-          @input=${(e) => { this._sliderVals[entity_id] = e.target.value; this.requestUpdate(); }}
-          @change=${() => this._commitSlider(entity_id, entity_id)}
-          style="width: 100%; accent-color: var(--primary-color);"
-        />
+        <div class="m3e-slider-wrap" style="--slider-pct: ${pct}%;">
+          <div class="m3e-slider-track" aria-hidden="true">
+            <div class="m3e-slider-active"></div>
+            <div class="m3e-slider-handle"></div>
+            <div class="m3e-slider-inactive"></div>
+          </div>
+          <input
+            type="range"
+            class="m3e-slider-input"
+            min="${min}"
+            max="${max}"
+            step="${step}"
+            .value=${currentVal}
+            @input=${(e) => { this._sliderVals[entity_id] = e.target.value; this.requestUpdate(); }}
+            @change=${() => this._commitSlider(entity_id, entity_id)}
+          />
+        </div>
       </div>
     `;
   }
@@ -2330,7 +2353,8 @@ class CameraDashboardCard extends LitElement {
     if (!ent) return "";
 
     return html`
-      <div class="diag-row" style="cursor: pointer;" @click=${() => (this._activePopup = entity_id)}>
+      <div class="diag-row diag-row-clickable" style="cursor: pointer;" @click=${() => (this._activePopup = entity_id)}>
+        <ha-ripple></ha-ripple>
         <span style="font-size: 14px; font-weight: 500;">${label}</span>
         <div style="display: flex; align-items: center; gap: 8px; color: var(--secondary-text-color);">
           <span style="font-size: 14px; font-weight: 600; text-transform: capitalize;">${formatSettingName(ent.state)}</span>
@@ -2350,6 +2374,7 @@ class CameraDashboardCard extends LitElement {
         <div class="modal-content" role="dialog" aria-modal="true" aria-label=${title} @click=${(e) => e.stopPropagation()}>
           <div class="modal-header">
             <button type="button" class="close-button" @click=${() => (this._activePopup = null)} aria-label="Close" title="Close">
+              <ha-ripple></ha-ripple>
               <ha-icon icon="mdi:close"></ha-icon>
             </button>
             <h3>${title}</h3>
@@ -2357,6 +2382,7 @@ class CameraDashboardCard extends LitElement {
           <div class="modal-body">
             ${ent.attributes.options.map((opt) => html`
                 <button type="button" class="modal-opt-btn ${ent.state === opt ? "active" : ""}" @click=${() => { this._setSelect(entity_id, opt); this._activePopup = null; }}>
+                  <ha-ripple></ha-ripple>
                   <span>${formatSettingName(opt)}</span>
                   ${ent.state === opt ? Icons.Check : ""}
                 </button>
@@ -2381,6 +2407,7 @@ class CameraDashboardCard extends LitElement {
         --m3-surface-highest: var(--md-sys-color-surface-container-highest, rgba(128, 128, 128, 0.16));
         --m3-on-surface: var(--md-sys-color-on-surface, var(--primary-text-color));
         --m3-on-surface-variant: var(--md-sys-color-on-surface-variant, var(--secondary-text-color));
+        --m3-outline: var(--md-sys-color-outline, var(--secondary-text-color, #79747e));
         --m3-outline-variant: var(--md-sys-color-outline-variant, var(--divider-color, rgba(128, 128, 128, 0.22)));
 
         /* Material 3 Accent Roles */
@@ -2772,17 +2799,17 @@ class CameraDashboardCard extends LitElement {
         pointer-events: none;
       }
 
-      /* TOAST NOTIFICATION */
+      /* SNACKBAR NOTIFICATION */
       .toast {
         position: absolute;
-        top: 16px;
+        bottom: 16px;
         left: 50%;
-        transform: translateX(-50%) translateY(-20px);
-        background: var(--md-sys-color-inverse-surface, #303030);
-        color: var(--md-sys-color-inverse-on-surface, #f5f5f5);
-        padding: 8px 16px;
-        border-radius: var(--m3-radius-full);
-        font-size: var(--md-sys-typescale-label-large-size, 0.85em);
+        transform: translateX(-50%) translateY(20px);
+        background: var(--md-sys-color-inverse-surface, #313033);
+        color: var(--md-sys-color-inverse-on-surface, #f4eff4);
+        padding: 12px 16px;
+        border-radius: 4px;
+        font-size: var(--md-sys-typescale-body-medium-size, 0.875rem);
         font-weight: 500;
         pointer-events: none;
         opacity: 0;
@@ -2790,8 +2817,10 @@ class CameraDashboardCard extends LitElement {
         z-index: 100;
         display: flex;
         align-items: center;
-        gap: 6px;
-        box-shadow: var(--md-sys-elevation-level2, 0 4px 12px rgba(0, 0, 0, 0.25));
+        gap: 8px;
+        max-width: calc(100% - 32px);
+        box-sizing: border-box;
+        box-shadow: var(--md-sys-elevation-level3, 0 4px 12px rgba(0, 0, 0, 0.25));
       }
       .toast.show {
         opacity: 1;
@@ -3010,6 +3039,9 @@ class CameraDashboardCard extends LitElement {
         flex-shrink: 0;
       }
       .nav-btn {
+        position: relative;
+        overflow: hidden;
+        min-height: 40px;
         padding: 8px 16px;
         border-radius: var(--m3-radius-full);
         border: none;
@@ -3108,15 +3140,21 @@ class CameraDashboardCard extends LitElement {
         display: flex;
         align-items: center;
         gap: 6px;
-        background: var(--m3-surface-high);
-        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: transparent;
+        border: 1px solid var(--md-sys-color-outline, var(--m3-outline));
         padding: 6px 12px;
-        border-radius: var(--m3-radius-full);
+        border-radius: 4px;
         min-width: 0;
         max-width: 100%;
-        height: 36px;
+        min-height: 40px;
         box-sizing: border-box;
+        transition: border-color var(--m3-effects-fast), box-shadow var(--m3-effects-fast);
       }
+      .date-picker-wrap:focus-within {
+        border-color: var(--m3-primary);
+        box-shadow: 0 0 0 1px var(--m3-primary);
+      }
+      .date-picker-wrap ha-icon,
       .date-picker-wrap svg {
         color: var(--m3-on-surface-variant);
         flex-shrink: 0;
@@ -3147,20 +3185,23 @@ class CameraDashboardCard extends LitElement {
         flex: 1 1 170px;
         max-width: 220px;
         min-width: 0;
-        background: var(--m3-surface-high);
-        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
-        border-radius: var(--m3-radius-full);
-        padding: 4px;
-        gap: 4px;
+        background: transparent;
+        border: none;
+        border-radius: 0;
+        padding: 0;
+        gap: 2px;
         box-sizing: border-box;
       }
       .history-toggle-btn {
+        position: relative;
+        overflow: hidden;
         flex: 1;
         min-width: 0;
+        min-height: 40px;
         border: none;
-        background: transparent;
-        padding: 6px 12px;
-        border-radius: var(--m3-radius-full);
+        background: var(--m3-surface-high);
+        padding: 8px 12px;
+        border-radius: 8px;
         font-size: var(--md-sys-typescale-label-medium-size, 13px);
         font-weight: 600;
         color: var(--m3-on-surface-variant);
@@ -3168,9 +3209,18 @@ class CameraDashboardCard extends LitElement {
         transition: background var(--m3-effects-default), color var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
         white-space: nowrap;
       }
+      .history-toggle-btn:first-child {
+        border-top-left-radius: 9999px;
+        border-bottom-left-radius: 9999px;
+      }
+      .history-toggle-btn:last-child {
+        border-top-right-radius: 9999px;
+        border-bottom-right-radius: 9999px;
+      }
       .history-toggle-btn.active {
-        background: var(--m3-surface-low);
-        color: var(--m3-on-surface);
+        background: var(--m3-secondary-container);
+        color: var(--m3-on-secondary-container);
+        border-radius: 9999px;
         box-shadow: var(--md-sys-elevation-level1, 0 1px 3px rgba(0, 0, 0, 0.1));
       }
       .history-toggle-btn:active {
@@ -3179,11 +3229,13 @@ class CameraDashboardCard extends LitElement {
       }
 
       .icon-pill-btn {
+        position: relative;
+        overflow: hidden;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 36px;
-        height: 36px;
+        width: 40px;
+        height: 40px;
         flex-shrink: 0;
         border-radius: var(--m3-radius-full);
         border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
@@ -3200,6 +3252,7 @@ class CameraDashboardCard extends LitElement {
         border-radius: var(--m3-radius-md);
         transform: scale(0.92);
       }
+      .icon-pill-btn.spinning ha-icon,
       .icon-pill-btn.spinning svg {
         animation: spin 0.9s linear infinite;
       }
@@ -3211,6 +3264,12 @@ class CameraDashboardCard extends LitElement {
         padding: 0 0 10px;
       }
       .filter-chip {
+        position: relative;
+        overflow: hidden;
+        min-height: 32px;
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
         border: 1px solid var(--m3-outline-variant);
         background: var(--m3-surface-high);
         color: var(--m3-on-surface-variant);
@@ -3285,6 +3344,10 @@ class CameraDashboardCard extends LitElement {
         flex-wrap: wrap;
       }
       .meta-action-btn {
+        position: relative;
+        overflow: hidden;
+        min-height: 36px;
+        box-sizing: border-box;
         display: inline-flex;
         align-items: center;
         gap: 5px;
@@ -3306,9 +3369,11 @@ class CameraDashboardCard extends LitElement {
         border-radius: var(--m3-radius-sm);
         transform: scale(0.95);
       }
+      .meta-action-btn ha-icon,
       .meta-action-btn svg {
         width: 14px;
         height: 14px;
+        --mdc-icon-size: 14px;
       }
       
       .global-timeline-viewport {
@@ -3432,6 +3497,10 @@ class CameraDashboardCard extends LitElement {
         border-radius: 3px;
       }
       .timeline-node {
+        position: relative;
+        overflow: hidden;
+        border-radius: var(--m3-radius-md);
+        padding: 4px;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -3582,6 +3651,8 @@ class CameraDashboardCard extends LitElement {
         margin-bottom: 4px;
       }
       .control-btn {
+        position: relative;
+        overflow: hidden;
         background: transparent;
         border: none;
         border-radius: var(--m3-radius-full);
@@ -3668,6 +3739,8 @@ class CameraDashboardCard extends LitElement {
         box-sizing: border-box;
       }
       .dpad-btn {
+        position: relative;
+        overflow: hidden;
         width: 42px;
         height: 42px;
         border-radius: var(--m3-radius-full);
@@ -3706,6 +3779,8 @@ class CameraDashboardCard extends LitElement {
         max-width: 200px;
       }
       .action-btn {
+        position: relative;
+        overflow: hidden;
         background: var(--m3-primary);
         color: var(--m3-on-primary);
         border: none;
@@ -3757,8 +3832,17 @@ class CameraDashboardCard extends LitElement {
         display: flex;
         justify-content: space-between;
         align-items: center;
+        min-height: 44px;
+        box-sizing: border-box;
         padding: 12px 0;
         border-bottom: 1px solid var(--m3-outline-variant);
+      }
+      .diag-row-clickable {
+        position: relative;
+        overflow: hidden;
+        border-radius: var(--m3-radius-sm);
+        padding: 12px 6px;
+        margin: 0 -6px;
       }
       .diag-row:last-child {
         border-bottom: none;
@@ -3775,6 +3859,74 @@ class CameraDashboardCard extends LitElement {
         color: var(--m3-primary);
         font-variant-numeric: tabular-nums;
       }
+
+      /* M3E Split-Track Slider */
+      .m3e-slider-wrap {
+        position: relative;
+        width: 100%;
+        height: 40px;
+        display: flex;
+        align-items: center;
+      }
+      .m3e-slider-track {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      .m3e-slider-active {
+        position: absolute;
+        left: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        height: 16px;
+        width: max(0px, calc(var(--slider-pct, 0%) - 8px));
+        background: var(--m3-primary);
+        border-radius: 8px 2px 2px 8px;
+      }
+      .m3e-slider-handle {
+        position: absolute;
+        left: var(--slider-pct, 0%);
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: 4px;
+        height: 28px;
+        border-radius: 2px;
+        background: var(--m3-primary);
+        transition: width var(--m3-spatial-fast);
+      }
+      .m3e-slider-wrap:has(input:active) .m3e-slider-handle {
+        width: 2px;
+      }
+      .m3e-slider-inactive {
+        position: absolute;
+        right: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        height: 16px;
+        width: max(0px, calc(100% - var(--slider-pct, 0%) - 8px));
+        background: var(--md-sys-color-secondary-container, var(--m3-secondary-container));
+        border-radius: 2px 8px 8px 2px;
+      }
+      .m3e-slider-inactive::after {
+        content: "";
+        position: absolute;
+        right: 6px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 4px;
+        height: 4px;
+        border-radius: 50%;
+        background: var(--m3-primary);
+      }
+      .m3e-slider-input {
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        height: 40px;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
       .firmware-badge {
         font-size: 12px;
         font-weight: 600;
@@ -3790,45 +3942,55 @@ class CameraDashboardCard extends LitElement {
         color: var(--m3-good);
       }
 
+      /* M3E Switch */
       .toggle-btn {
-        width: 44px;
-        height: 24px;
+        width: 52px;
+        height: 32px;
         border-radius: var(--m3-radius-full);
         background: var(--m3-surface-highest);
-        border: 1px solid var(--m3-outline-variant);
+        border: 2px solid var(--md-sys-color-outline, var(--m3-outline));
+        box-sizing: border-box;
         position: relative;
         padding: 0;
-        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast), transform var(--m3-spatial-fast);
+        flex-shrink: 0;
+        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast);
         cursor: pointer;
       }
       .toggle-btn.active {
         background: var(--m3-primary);
         border-color: var(--m3-primary);
       }
-      .toggle-btn:active {
-        transform: scale(0.95);
-      }
       .toggle-thumb {
-        width: 18px;
-        height: 18px;
+        width: 16px;
+        height: 16px;
         border-radius: var(--m3-radius-full);
-        background: var(--m3-on-surface-variant);
+        background: var(--md-sys-color-outline, var(--m3-outline));
         position: absolute;
-        top: 2px;
-        left: 2px;
-        transition: left var(--m3-spatial-fast), background var(--m3-effects-fast);
+        top: 50%;
+        left: 6px;
+        transform: translateY(-50%);
+        transition: left var(--m3-spatial-fast), width var(--m3-spatial-fast), height var(--m3-spatial-fast), background var(--m3-effects-fast);
         box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
       }
       .toggle-thumb.active {
+        width: 24px;
+        height: 24px;
         left: 22px;
         background: var(--m3-on-primary);
+      }
+      .toggle-btn:active .toggle-thumb {
+        width: 28px;
+        height: 28px;
+        left: 0;
+      }
+      .toggle-btn.active:active .toggle-thumb {
+        left: 20px;
       }
 
       .modal-overlay {
         position: absolute;
         inset: 0;
         background: rgba(0, 0, 0, 0.48);
-        backdrop-filter: blur(2px);
         z-index: 10;
         display: flex;
         align-items: flex-end;
@@ -3863,6 +4025,8 @@ class CameraDashboardCard extends LitElement {
         color: var(--m3-on-surface);
       }
       .close-button {
+        position: relative;
+        overflow: hidden;
         background: transparent;
         border: none;
         width: 40px;
@@ -3896,6 +4060,10 @@ class CameraDashboardCard extends LitElement {
         overscroll-behavior: contain;
       }
       .modal-opt-btn {
+        position: relative;
+        overflow: hidden;
+        min-height: 44px;
+        box-sizing: border-box;
         width: 100%;
         padding: 14px 18px;
         border-radius: var(--m3-radius-md);

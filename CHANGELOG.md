@@ -5,6 +5,15 @@ All notable changes to **Passable Camera Card** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-02
+
+### Changed
+- **M3E Split-Track Sliders**: Upgraded horizontal sliders to M3E split-track geometry (16px track, 8px outer / 2px inner corners, 6px gap around 4px→2px vertical bar handle, `--md-sys-color-secondary-container` inactive track, 4px stop dot) while preserving all native input/change/drag logic.
+- **M3E Switches**: Upgraded `.toggle-btn` to M3E 52×32px track with 2px `--md-sys-color-outline` border when off, `--m3-primary` fill when on, and 16px→24px→28px spring thumb morph.
+- **M3E Connected Button Group**: Upgraded History mode toggle (`.history-toggle-wrap`) to transparent outer track with 2px gap, 8px inner corners, 9999px outer end-caps, and pill active morph.
+- **M3 Snackbar & Outlined Date Input**: Converted `.toast` to bottom-aligned M3 Snackbar (`4px` radius, `--md-sys-color-inverse-surface` / `--md-sys-color-inverse-on-surface`) and `.date-picker-wrap` to M3 Outlined style (`transparent` bg, `1px` outline, `4px` radius, `40px` min-height).
+- **MDI Icons, Ripples & Touch Targets**: Replaced inline Lucide stroke SVGs with `<ha-icon icon="mdi:...">`, removed non-M3 `backdrop-filter` from the settings modal scrim, and added `<ha-ripple>` + 32–44px+ touch targets across interactive buttons, tiles, and chips.
+
 ## [1.2.0] - 2026-12-01
 
 ### Changed
