@@ -5,6 +5,11 @@ All notable changes to **Passable Camera Card** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.2] - 2026-12-17
+
+### Fixed
+- **Timeline Controls Row Overflow**: Overrode `.action-btn`'s `width: 100%` with `width: auto` on the `-10s`, `1x`, and `+10s` buttons in `.timeline-controls` so the `1x` speed button no longer pushes `-10s` and `+10s` off-screen.
+
 ## [1.4.1] - 2026-12-17
 
 ### Fixed

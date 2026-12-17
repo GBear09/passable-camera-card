@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.4.1";
+const CARD_VERSION = "1.4.2";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -2096,16 +2096,16 @@ class CameraDashboardCard extends LitElement {
         </div>
 
         ${this._historyMode === "timeline" ? html`
-          <div class="timeline-controls" style="display: flex; justify-content: center; gap: 10px; margin: 12px 0;">
-            <button class="action-btn" style="flex: 1; justify-content: center;" @click=${() => this._skipTimeline(-10)}>
+          <div class="timeline-controls" style="display: flex; justify-content: center; gap: 10px; margin: 12px 0; width: 100%; box-sizing: border-box;">
+            <button class="action-btn" style="flex: 1 1 0; width: auto; min-width: 0; justify-content: center;" @click=${() => this._skipTimeline(-10)}>
               <ha-ripple></ha-ripple>
               <ha-icon icon="mdi:rewind-10" style="margin-right: 4px;"></ha-icon> -10s
             </button>
-            <button class="action-btn secondary" style="flex: 0 0 auto; min-width: 72px; justify-content: center;" title="Cycle Playback Speed" @click=${() => this._cyclePlaybackRate()}>
+            <button class="action-btn secondary" style="flex: 0 0 auto; width: auto; min-width: 72px; justify-content: center;" title="Cycle Playback Speed" @click=${() => this._cyclePlaybackRate()}>
               <ha-ripple></ha-ripple>
               ${this._playbackRate}x
             </button>
-            <button class="action-btn" style="flex: 1; justify-content: center;" @click=${() => this._skipTimeline(10)}>
+            <button class="action-btn" style="flex: 1 1 0; width: auto; min-width: 0; justify-content: center;" @click=${() => this._skipTimeline(10)}>
               <ha-ripple></ha-ripple>
               +10s <ha-icon icon="mdi:fast-forward-10" style="margin-left: 4px;"></ha-icon>
             </button>
