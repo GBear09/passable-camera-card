@@ -13,8 +13,8 @@ A feature-rich, high-performance Home Assistant Lovelace custom card designed fo
 - 📹 **Live Video & WebRTC Support**: Fast live streaming with seamless WebRTC integration and unmuted audio support.
 - 🕹️ **PTZ Directional Pad & Zoom**: Interactive D-pad for Pan/Tilt controls and dedicated Zoom slider for supported camera entities.
 - 🎯 **Lens & Preset Selectors**: Quick switches for camera preset positions or wide/telephoto lens configurations.
-- 🕒 **Frigate Event History**: View motion/person/car/pet event clips directly from your Frigate integration.
-- 🎬 **Timeline VOD Playback**: Interactive timeline scrubber to inspect recorded video footage across specific dates and times.
+- 🕒 **Frigate Reviews & Event History**: Triage Alerts/Detections with animated preview GIFs, GenAI summaries, reviewed/unreviewed toggles, clip retention, playback speed (`0.5x`–`4x`), and prev/next clip stepping.
+- 🎬 **Timeline VOD Playback**: Interactive hour-aligned timeline scrubber with recorded-coverage bars to inspect footage across dates and times.
 - 💡 **Quick Controls**: Instant toggles for camera floodlights, sirens, and 2-way microphone controls.
 - 📱 **Responsive & Fullscreen**: Touch-friendly interface with fullscreen and landscape auto-expansion modes.
 - ⚙️ **GUI Visual Editor**: Full visual card configuration editor in Home Assistant with real-time preview.

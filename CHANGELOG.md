@@ -5,6 +5,17 @@ All notable changes to **Passable Camera Card** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-17
+
+### Added
+- **Frigate Reviews Triage Mode**: Added a 3-way History mode toggle (`Reviews` / `Events` / `Timeline`) backed by `frigate/reviews/get`, with `Alerts`, `Detections`, `Unreviewed`, and object filters, GenAI title/summary display, and one-tap **Mark Reviewed / Unreviewed** (`frigate/reviews/viewed`).
+- **Animated Event & Review Previews**: Scroller tiles display static WebP/JPEG thumbnails and upgrade to animated `review_preview.gif` / `event_preview.gif` on hover or selection, with automatic fallback.
+- **Clip Review Controls**: Added **Previous / Next** clip stepping, **Playback Speed** cycling (`1x`, `2x`, `4x`, `0.5x`) across clips and Timeline, **Save / Retain Indefinitely** (`frigate/event/retain`) with `Saved` filter chip, and `<` / `>` day navigation buttons.
+- **Timeline Recording Coverage Bar**: Queries `frigate/recordings/get` and `frigate/recordings/summary` to render continuous recorded-footage coverage spans on the Timeline track.
+
+### Fixed
+- **VOD Playback Resilience & Hour-Aligned Timeline**: Switched HLS entry points to `master.m3u8`, prioritized `hls.js` (`1.5.20`) with Bearer authorization before native HLS fallback, aligned Timeline VOD windows to hour boundaries for instant intra-hour scrubbing, and added automatic 502/503 bad-segment skip recovery with preview/MP4 fallback.
+
 ## [1.3.0] - 2026-12-02
 
 ### Changed

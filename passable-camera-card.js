@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.3.2";
+const CARD_VERSION = "1.4.0";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -55,6 +55,14 @@ const Icons = {
   RefreshCw: html`<ha-icon icon="mdi:refresh" style="--mdc-icon-size: 16px;"></ha-icon>`,
   Download: html`<ha-icon icon="mdi:download" style="--mdc-icon-size: 16px;"></ha-icon>`,
   ExternalLink: html`<ha-icon icon="mdi:open-in-new" style="--mdc-icon-size: 16px;"></ha-icon>`,
+  Bookmark: html`<ha-icon icon="mdi:bookmark" style="--mdc-icon-size: 16px;"></ha-icon>`,
+  BookmarkOutline: html`<ha-icon icon="mdi:bookmark-outline" style="--mdc-icon-size: 16px;"></ha-icon>`,
+  CheckCircle: html`<ha-icon icon="mdi:check-circle" style="--mdc-icon-size: 16px;"></ha-icon>`,
+  CheckCircleOutline: html`<ha-icon icon="mdi:check-circle-outline" style="--mdc-icon-size: 16px;"></ha-icon>`,
+  SkipPrevious: html`<ha-icon icon="mdi:skip-previous" style="--mdc-icon-size: 18px;"></ha-icon>`,
+  SkipNext: html`<ha-icon icon="mdi:skip-next" style="--mdc-icon-size: 18px;"></ha-icon>`,
+  AlertCircle: html`<ha-icon icon="mdi:alert-circle-outline" style="--mdc-icon-size: 14px;"></ha-icon>`,
+  PlaySpeed: html`<ha-icon icon="mdi:play-speed" style="--mdc-icon-size: 16px;"></ha-icon>`,
 };
 
 function formatSettingName(val) {
@@ -79,6 +87,8 @@ class CameraDashboardCard extends LitElement {
     _toastMsg: { state: true },
     _events: { state: true },
     _selectedEvent: { state: true },
+    _reviews: { state: true },
+    _selectedReview: { state: true },
     _selectedDate: { state: true },
     _btnStates: { state: true },
     _micEnabled: { state: true },
@@ -91,6 +101,13 @@ class CameraDashboardCard extends LitElement {
     _historyMode: { state: true },
     _eventFilter: { state: true },
     _zoneOnlyFilter: { state: true },
+    _retainedOnlyFilter: { state: true },
+    _reviewSeverityFilter: { state: true },
+    _reviewsSupported: { state: true },
+    _dayRecordings: { state: true },
+    _recordingsSummary: { state: true },
+    _playbackRate: { state: true },
+    _hoveredTileId: { state: true },
     _loadingVod: { state: true },
     _eventDownloadUrl: { state: true },
     _videoDuration: { state: true },
@@ -118,6 +135,8 @@ class CameraDashboardCard extends LitElement {
     this._toastMsg = null;
     this._events = null;
     this._selectedEvent = null;
+    this._reviews = null;
+    this._selectedReview = null;
     this._micEnabled = false;
     this._isMuted = false;
     this._fsControlsVisible = true;
@@ -138,9 +157,16 @@ class CameraDashboardCard extends LitElement {
     this._fetchingEvents = false;
     this._lastEventsFetch = 0;
 
-    this._historyMode = "events";
+    this._historyMode = "reviews";
     this._eventFilter = "all";
     this._zoneOnlyFilter = false;
+    this._retainedOnlyFilter = false;
+    this._reviewSeverityFilter = "all";
+    this._reviewsSupported = true;
+    this._dayRecordings = [];
+    this._recordingsSummary = null;
+    this._playbackRate = 1;
+    this._hoveredTileId = null;
     this._loadingVod = false;
     this._eventDownloadUrl = null;
     this._videoDuration = 0;
@@ -518,13 +544,29 @@ class CameraDashboardCard extends LitElement {
         this._destroyEventHls();
         if (this._events && (changedProps.has("_historyMode") || enteringHistory)) {
           const pre = Math.max(0, Number(this.config.clip_pre_capture ?? 5));
+          const activeItem = this._selectedReview || this._selectedEvent;
           const initialTime =
             this._timelineCursorTime ||
-            (this._selectedEvent ? Math.max(0, this._selectedEvent.start_time - pre) : null);
+            (activeItem ? Math.max(0, activeItem.start_time - pre) : null);
           this._setupTimelineVideo(initialTime);
         }
         if (!this._programmaticScroll && !this._isPointerDown && !this._isUserScrolling && !this._isSeeking) {
           this._syncTimelineScroll();
+        }
+      } else if (this._historyMode === "reviews") {
+        this._destroyTimelineHls();
+        if (this._selectedReview) {
+          if (
+            changedProps.has("_selectedReview") ||
+            changedProps.has("_historyMode") ||
+            enteringHistory ||
+            this._currentEventVideoId !== this._selectedReview.id
+          ) {
+            this._setupReviewVideo(this._selectedReview);
+          }
+        } else {
+          this._destroyEventHls();
+          this._loadingVod = false;
         }
       } else {
         this._destroyTimelineHls();
@@ -962,20 +1004,106 @@ class CameraDashboardCard extends LitElement {
   }
 
   // --- FRIGATE HISTORY & VOD HELPERS ---
+  _parseWsPayload(raw, nestedKey = null) {
+    let parsed = raw;
+    if (typeof parsed === "string") {
+      try { parsed = JSON.parse(parsed); } catch (e) { return null; }
+    }
+    if (nestedKey && parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed[nestedKey] !== undefined) {
+      parsed = parsed[nestedKey];
+      if (typeof parsed === "string") {
+        try { parsed = JSON.parse(parsed); } catch (e) { return null; }
+      }
+    }
+    return parsed;
+  }
+
+  _mergeRecordingSpans(segments) {
+    if (!Array.isArray(segments) || segments.length === 0) return [];
+    const sorted = segments
+      .filter((s) => Number.isFinite(Number(s.start_time)) && Number.isFinite(Number(s.end_time)))
+      .map((s) => ({ start: Number(s.start_time), end: Number(s.end_time) }))
+      .sort((a, b) => a.start - b.start);
+    if (sorted.length === 0) return [];
+    const merged = [sorted[0]];
+    for (let i = 1; i < sorted.length; i++) {
+      const prev = merged[merged.length - 1];
+      const cur = sorted[i];
+      if (cur.start <= prev.end + 15) {
+        prev.end = Math.max(prev.end, cur.end);
+      } else {
+        merged.push(cur);
+      }
+    }
+    return merged;
+  }
+
+  _getTodayDateStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  _shiftSelectedDate(deltaDays) {
+    const [y, m, d] = this._selectedDate.split("-").map(Number);
+    const dt = new Date(y, m - 1, d + deltaDays);
+    const nextStr = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    if (nextStr > this._getTodayDateStr()) return;
+    this._eventFilter = "all";
+    this._zoneOnlyFilter = false;
+    this._retainedOnlyFilter = false;
+    this._reviewSeverityFilter = "all";
+    this._timelineCursorTime = null;
+    this._loadedVodStart = null;
+    this._loadedVodEnd = null;
+    this._selectedDate = nextStr;
+  }
+
   _getFilteredEvents(eventsList = this._events) {
     if (!Array.isArray(eventsList)) return [];
     return eventsList.filter((ev) => {
       if (this._eventFilter !== "all" && ev.label !== this._eventFilter) return false;
       if (this._zoneOnlyFilter && (!Array.isArray(ev.zones) || ev.zones.length === 0)) return false;
+      if (this._retainedOnlyFilter && !ev.retain_indefinitely) return false;
+      return true;
+    });
+  }
+
+  _getFilteredReviews(reviewsList = this._reviews) {
+    if (!Array.isArray(reviewsList)) return [];
+    return reviewsList.filter((rev) => {
+      if (this._reviewSeverityFilter === "alert" && rev.severity !== "alert") return false;
+      if (this._reviewSeverityFilter === "detection" && rev.severity !== "detection") return false;
+      if (this._reviewSeverityFilter === "unreviewed" && rev.has_been_reviewed) return false;
+      if (this._eventFilter !== "all") {
+        const objs = Array.isArray(rev.data?.objects) ? rev.data.objects : [];
+        if (!objs.includes(this._eventFilter)) return false;
+      }
       return true;
     });
   }
 
   _setEventFilter(label) {
     this._eventFilter = label;
-    const filtered = this._getFilteredEvents();
-    if (!filtered.some((ev) => ev.id === this._selectedEvent?.id)) {
-      this._selectedEvent = filtered[0] || null;
+    if (this._historyMode === "reviews") {
+      const filtered = this._getFilteredReviews();
+      if (!filtered.some((r) => r.id === this._selectedReview?.id)) {
+        this._selectedReview = filtered[0] || null;
+        this._timelineCursorTime = null;
+      }
+    } else {
+      const filtered = this._getFilteredEvents();
+      if (!filtered.some((ev) => ev.id === this._selectedEvent?.id)) {
+        this._selectedEvent = filtered[0] || null;
+        this._timelineCursorTime = null;
+      }
+    }
+  }
+
+  _setReviewSeverityFilter(mode) {
+    this._reviewSeverityFilter = mode;
+    const filtered = this._getFilteredReviews();
+    if (!filtered.some((r) => r.id === this._selectedReview?.id)) {
+      this._selectedReview = filtered[0] || null;
       this._timelineCursorTime = null;
     }
   }
@@ -986,6 +1114,103 @@ class CameraDashboardCard extends LitElement {
     if (!filtered.some((ev) => ev.id === this._selectedEvent?.id)) {
       this._selectedEvent = filtered[0] || null;
       this._timelineCursorTime = null;
+    }
+  }
+
+  _toggleRetainedFilter() {
+    this._retainedOnlyFilter = !this._retainedOnlyFilter;
+    const filtered = this._getFilteredEvents();
+    if (!filtered.some((ev) => ev.id === this._selectedEvent?.id)) {
+      this._selectedEvent = filtered[0] || null;
+      this._timelineCursorTime = null;
+    }
+  }
+
+  _cyclePlaybackRate() {
+    const rates = [1, 2, 4, 0.5];
+    const idx = rates.indexOf(this._playbackRate);
+    this._playbackRate = rates[(idx + 1) % rates.length];
+    const videoEl = this.shadowRoot?.querySelector(
+      this._historyMode === "timeline" ? "#history-video-timeline" : "#history-video-event"
+    );
+    if (videoEl) {
+      videoEl.playbackRate = this._playbackRate;
+    }
+  }
+
+  _stepHistoryItem(delta) {
+    if (this._historyMode === "reviews") {
+      const list = this._getFilteredReviews();
+      if (!list.length) return;
+      const idx = list.findIndex((r) => r.id === this._selectedReview?.id);
+      const nextIdx = idx === -1 ? 0 : idx + delta;
+      if (nextIdx >= 0 && nextIdx < list.length) {
+        this._selectedReview = list[nextIdx];
+        this._timelineCursorTime = null;
+      }
+    } else if (this._historyMode === "events") {
+      const list = this._getFilteredEvents();
+      if (!list.length) return;
+      const idx = list.findIndex((e) => e.id === this._selectedEvent?.id);
+      const nextIdx = idx === -1 ? 0 : idx + delta;
+      if (nextIdx >= 0 && nextIdx < list.length) {
+        this._selectedEvent = list[nextIdx];
+        this._timelineCursorTime = null;
+      }
+    }
+  }
+
+  async _toggleReviewViewed(rev) {
+    if (!this.hass || !rev) return;
+    const { clientId } = this._getFrigateCameraInfo();
+    const targetViewed = !rev.has_been_reviewed;
+    const updateLocal = (val) => {
+      this._reviews = (this._reviews || []).map((r) =>
+        r.id === rev.id ? { ...r, has_been_reviewed: val } : r
+      );
+      if (this._selectedReview?.id === rev.id) {
+        this._selectedReview = { ...this._selectedReview, has_been_reviewed: val };
+      }
+    };
+    updateLocal(targetViewed);
+    try {
+      await this.hass.connection.sendMessagePromise({
+        type: "frigate/reviews/viewed",
+        instance_id: clientId,
+        ids: [rev.id],
+        viewed: targetViewed,
+      });
+      this._showToast(targetViewed ? "Marked as reviewed" : "Marked as unreviewed");
+    } catch (e) {
+      updateLocal(!targetViewed);
+      this._showToast("Could not update review status");
+    }
+  }
+
+  async _toggleEventRetain(eventId, currentRetained) {
+    if (!this.hass || !eventId) return;
+    const { clientId } = this._getFrigateCameraInfo();
+    const targetRetain = !currentRetained;
+    const updateLocal = (val) => {
+      this._events = (this._events || []).map((ev) =>
+        ev.id === eventId ? { ...ev, retain_indefinitely: val } : ev
+      );
+      if (this._selectedEvent?.id === eventId) {
+        this._selectedEvent = { ...this._selectedEvent, retain_indefinitely: val };
+      }
+    };
+    updateLocal(targetRetain);
+    try {
+      await this.hass.connection.sendMessagePromise({
+        type: "frigate/event/retain",
+        instance_id: clientId,
+        event_id: eventId,
+        retain: targetRetain,
+      });
+      this._showToast(targetRetain ? "Clip saved indefinitely" : "Removed clip retention");
+    } catch (e) {
+      updateLocal(!targetRetain);
+      this._showToast("Could not update clip retention");
     }
   }
 
@@ -1012,7 +1237,7 @@ class CameraDashboardCard extends LitElement {
 
   async _loadHls() {
     if (!this._hlsPromise) {
-      this._hlsPromise = import("https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.mjs")
+      this._hlsPromise = import("https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.mjs")
         .then((mod) => mod.default || mod)
         .catch((err) => {
           this._hlsPromise = null;
@@ -1030,52 +1255,129 @@ class CameraDashboardCard extends LitElement {
     try {
       const { camName, clientId } = this._getFrigateCameraInfo();
       const { startOfDay, endOfDay } = this._getDateRange();
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
-      const wsData = await this.hass.connection.sendMessagePromise({
-        type: "frigate/events/get",
-        instance_id: clientId,
-        cameras: camName ? [camName] : undefined,
-        limit: 2000,
-        after: startOfDay,
-        before: endOfDay,
-      });
+      const requests = [
+        this.hass.connection.sendMessagePromise({
+          type: "frigate/events/get",
+          instance_id: clientId,
+          cameras: camName ? [camName] : undefined,
+          limit: 2000,
+          after: startOfDay,
+          before: endOfDay,
+        }),
+        this.hass.connection.sendMessagePromise({
+          type: "frigate/reviews/get",
+          instance_id: clientId,
+          cameras: camName ? [camName] : undefined,
+          limit: 500,
+          after: startOfDay,
+          before: endOfDay,
+        }),
+        camName
+          ? this.hass.connection.sendMessagePromise({
+              type: "frigate/recordings/get",
+              instance_id: clientId,
+              camera: camName,
+              after: startOfDay,
+              before: endOfDay,
+            })
+          : Promise.resolve([]),
+        camName && (!this._recordingsSummary || manualRefresh)
+          ? this.hass.connection.sendMessagePromise({
+              type: "frigate/recordings/summary",
+              instance_id: clientId,
+              camera: camName,
+              timezone: tz,
+            })
+          : Promise.resolve(null),
+      ];
 
-      let parsed = wsData;
-      if (typeof wsData === "string") {
-        try { parsed = JSON.parse(wsData); } catch (e) { console.error("JSON Parse failed", e); }
-      }
-      if (parsed && parsed.events) {
-        parsed = parsed.events;
-        if (typeof parsed === "string") {
-          try { parsed = JSON.parse(parsed); } catch (e) {}
-        }
-      }
+      const [eventsRes, reviewsRes, recordingsRes, summaryRes] = await Promise.allSettled(requests);
 
-      if (Array.isArray(parsed)) {
-        const filteredEvents = camName ? parsed.filter((ev) => ev.camera === camName) : parsed;
-        filteredEvents.sort((a, b) => b.start_time - a.start_time);
-        this._events = filteredEvents;
-        this._lastEventsFetch = Date.now();
-
-        const visible = this._getFilteredEvents(filteredEvents);
-        const keepSelected = visible.find((ev) => ev.id === this._selectedEvent?.id);
-        this._selectedEvent = keepSelected || visible[0] || filteredEvents[0] || null;
-
-        if (filteredEvents.length === 0 && this._historyMode === "events") {
-          this._historyMode = "timeline";
-        } else if (this._historyMode === "timeline" && !this._loadedVodStart) {
-          this._setupTimelineVideo(this._timelineCursorTime);
-        }
-        if (manualRefresh) {
-          this._showToast(`Loaded ${filteredEvents.length} event${filteredEvents.length === 1 ? "" : "s"}`);
+      if (eventsRes.status === "fulfilled") {
+        const parsedEvents = this._parseWsPayload(eventsRes.value, "events");
+        if (Array.isArray(parsedEvents)) {
+          const filteredEvents = camName ? parsedEvents.filter((ev) => ev.camera === camName) : parsedEvents;
+          filteredEvents.sort((a, b) => b.start_time - a.start_time);
+          this._events = filteredEvents;
+          const visibleEv = this._getFilteredEvents(filteredEvents);
+          const keepEv = visibleEv.find((ev) => ev.id === this._selectedEvent?.id);
+          this._selectedEvent = keepEv || visibleEv[0] || filteredEvents[0] || null;
+        } else {
+          this._events = [];
+          this._selectedEvent = null;
         }
       } else {
-        throw new Error("Invalid payload format received from Frigate WS");
+        throw eventsRes.reason || new Error("Failed to fetch events from Frigate WS");
+      }
+
+      if (reviewsRes.status === "fulfilled") {
+        const parsedReviews = this._parseWsPayload(reviewsRes.value, "reviews");
+        if (Array.isArray(parsedReviews)) {
+          this._reviewsSupported = true;
+          const filteredReviews = camName ? parsedReviews.filter((r) => r.camera === camName) : parsedReviews;
+          filteredReviews.sort((a, b) => b.start_time - a.start_time);
+          this._reviews = filteredReviews;
+          const visibleRev = this._getFilteredReviews(filteredReviews);
+          const keepRev = visibleRev.find((r) => r.id === this._selectedReview?.id);
+          this._selectedReview = keepRev || visibleRev[0] || filteredReviews[0] || null;
+        } else {
+          this._reviews = [];
+          this._selectedReview = null;
+        }
+      } else {
+        if (reviewsRes.reason?.code === "unknown_command") {
+          this._reviewsSupported = false;
+        }
+        this._reviews = [];
+        this._selectedReview = null;
+      }
+
+      if (recordingsRes.status === "fulfilled") {
+        const parsedRecs = this._parseWsPayload(recordingsRes.value);
+        this._dayRecordings = this._mergeRecordingSpans(parsedRecs);
+      } else {
+        this._dayRecordings = [];
+      }
+
+      if (summaryRes.status === "fulfilled" && summaryRes.value !== null) {
+        const parsedSum = this._parseWsPayload(summaryRes.value);
+        if (Array.isArray(parsedSum)) {
+          const map = {};
+          for (const d of parsedSum) {
+            if (d?.day) map[d.day] = d;
+          }
+          this._recordingsSummary = map;
+        }
+      }
+
+      this._lastEventsFetch = Date.now();
+
+      if (this._historyMode === "reviews" && (!this._reviewsSupported || this._reviews.length === 0)) {
+        if (this._events.length > 0) {
+          this._historyMode = "events";
+        } else {
+          this._historyMode = "timeline";
+        }
+      } else if (this._historyMode === "events" && this._events.length === 0) {
+        this._historyMode = "timeline";
+      } else if (this._historyMode === "timeline" && !this._loadedVodStart) {
+        this._setupTimelineVideo(this._timelineCursorTime);
+      }
+
+      if (manualRefresh) {
+        const count = this._historyMode === "reviews" ? this._reviews.length : this._events.length;
+        const unit = this._historyMode === "reviews" ? "review" : "event";
+        this._showToast(`Loaded ${count} ${unit}${count === 1 ? "" : "s"}`);
       }
     } catch (e) {
       console.error("[Camera Card Debug] WebSocket fetch failed:", e);
       this._events = [];
+      this._reviews = [];
       this._selectedEvent = null;
+      this._selectedReview = null;
+      this._dayRecordings = [];
       this._historyMode = "timeline";
       this._showToast("Failed to fetch events from Frigate.");
     } finally {
@@ -1521,35 +1823,73 @@ class CameraDashboardCard extends LitElement {
 
   // --- TAB: HISTORY ---
   _renderHistoryTab() {
-    if (!this._events) {
+    if (!this._events && !this._reviews) {
       return html`<div style="text-align:center; padding: 20px; color: var(--secondary-text-color);">Loading event history...</div>`;
     }
 
     const { camName, clientId } = this._getFrigateCameraInfo();
     const getMediaUrl = (eventId, type) => `/api/frigate/${clientId}/notifications/${eventId}/${type}`;
     const filteredEvents = this._getFilteredEvents();
+    const filteredReviews = this._getFilteredReviews();
+
     const activeEvent =
       this._selectedEvent && filteredEvents.some((ev) => ev.id === this._selectedEvent.id)
         ? this._selectedEvent
         : filteredEvents[0] || null;
-    const hasClip = activeEvent && activeEvent.has_clip;
+    const activeReview =
+      this._selectedReview && filteredReviews.some((r) => r.id === this._selectedReview.id)
+        ? this._selectedReview
+        : filteredReviews[0] || null;
+
+    const isReviewsMode = this._historyMode === "reviews";
+    const isEventsMode = this._historyMode === "events";
+    const activeItem = isReviewsMode ? activeReview : activeEvent;
+    const hasClip = isReviewsMode ? !!activeReview : (activeEvent && activeEvent.has_clip);
     const isFullscreenActive = this._isFullscreen || this._pseudoFullscreen;
 
     const pre = Math.max(0, Number(this.config.clip_pre_capture ?? 5));
     const post = Math.max(0, Number(this.config.clip_post_capture ?? 30));
+    const isToday = this._selectedDate >= this._getTodayDateStr();
 
-    // Distinct labels and zone counts for filter chips
+    // Distinct labels and zone/retained counts for filter chips
     const labelCounts = new Map();
     let hasZonedEvents = false;
-    for (const ev of this._events) {
-      if (ev.label) {
-        labelCounts.set(ev.label, (labelCounts.get(ev.label) || 0) + 1);
+    let hasRetainedEvents = false;
+    if (isReviewsMode) {
+      for (const rev of (this._reviews || [])) {
+        for (const lbl of (rev.data?.objects || [])) {
+          labelCounts.set(lbl, (labelCounts.get(lbl) || 0) + 1);
+        }
       }
-      if (Array.isArray(ev.zones) && ev.zones.length > 0) {
-        hasZonedEvents = true;
+    } else {
+      for (const ev of (this._events || [])) {
+        if (ev.label) {
+          labelCounts.set(ev.label, (labelCounts.get(ev.label) || 0) + 1);
+        }
+        if (Array.isArray(ev.zones) && ev.zones.length > 0) {
+          hasZonedEvents = true;
+        }
+        if (ev.retain_indefinitely) {
+          hasRetainedEvents = true;
+        }
       }
     }
     const labelList = Array.from(labelCounts.entries()).sort((a, b) => b[1] - a[1]);
+
+    const alertCount = (this._reviews || []).filter((r) => r.severity === "alert").length;
+    const detectionCount = (this._reviews || []).filter((r) => r.severity === "detection").length;
+    const unreviewedCount = (this._reviews || []).filter((r) => !r.has_been_reviewed).length;
+
+    const posterUrl = activeReview
+      ? getMediaUrl(activeReview.id, `${camName}/review_thumbnail.webp`)
+      : activeEvent
+        ? getMediaUrl(activeEvent.id, "thumbnail.jpg")
+        : "";
+
+    const activeList = isReviewsMode ? filteredReviews : filteredEvents;
+    const activeIdx = activeItem ? activeList.findIndex((x) => x.id === activeItem.id) : -1;
+    const canPrev = activeIdx > 0;
+    const canNext = activeIdx >= 0 && activeIdx < activeList.length - 1;
 
     return html`
       <div class="history-player camera-box ${this._pseudoFullscreen ? 'pseudo-fullscreen' : ''}">
@@ -1560,6 +1900,9 @@ class CameraDashboardCard extends LitElement {
             muted
             playsinline
             class="full-stream"
+            @loadedmetadata=${(e) => {
+              e.target.playbackRate = this._playbackRate;
+            }}
             @timeupdate=${(e) => {
               if (this._loadedVodStart) {
                 if (!this._isSeeking && !this._isPointerDown && !this._isUserScrolling) {
@@ -1569,14 +1912,14 @@ class CameraDashboardCard extends LitElement {
               }
             }}
           ></video>
-        ` : (activeEvent
+        ` : (activeItem
           ? hasClip
             ? html`
                 <video
                   id="history-video-event"
                   controls
                   playsinline
-                  poster="${getMediaUrl(activeEvent.id, "thumbnail.jpg")}"
+                  poster="${posterUrl}"
                   class="full-stream"
                   @timeupdate=${(e) => {
                     this._videoCurrentTime = e.target.currentTime;
@@ -1584,6 +1927,7 @@ class CameraDashboardCard extends LitElement {
                   @loadedmetadata=${(e) => {
                     this._videoDuration = e.target.duration;
                     this._loadingVod = false;
+                    e.target.playbackRate = this._playbackRate;
                     if (this._pendingSeek !== null && this._pendingSeek !== undefined) {
                       e.target.currentTime = this._pendingSeek;
                       this._pendingSeek = null;
@@ -1594,7 +1938,11 @@ class CameraDashboardCard extends LitElement {
                 ></video>
               `
             : html`<img src="${getMediaUrl(activeEvent.id, "snapshot.jpg")}" class="full-stream" style="object-fit: contain;" onerror="this.src='${getMediaUrl(activeEvent.id, "thumbnail.jpg")}'" />`
-          : html`<div class="offline-placeholder">${this._events.length === 0 ? "No events found for this date" : "No events match current filter"}</div>`)}
+          : html`<div class="offline-placeholder">${
+              isReviewsMode
+                ? ((this._reviews || []).length === 0 ? "No reviews found for this date" : "No reviews match current filter")
+                : ((this._events || []).length === 0 ? "No events found for this date" : "No events match current filter")
+            }</div>`)}
 
         ${this._loadingVod ? html`
           <div class="stream-switching-overlay">
@@ -1603,7 +1951,7 @@ class CameraDashboardCard extends LitElement {
           </div>
         ` : ''}
 
-        ${(this._historyMode === "timeline" || activeEvent) ? html`
+        ${(this._historyMode === "timeline" || activeItem) ? html`
           <button
             class="overlay-icon-btn live-fs-btn"
             title="${isFullscreenActive ? 'Exit Fullscreen' : 'Fullscreen'}"
@@ -1614,25 +1962,42 @@ class CameraDashboardCard extends LitElement {
         ` : ''}
       </div>
 
-      ${this._historyMode === "events" && activeEvent ? this._renderSelectedEventMeta(activeEvent, camName, pre, post, getMediaUrl) : ''}
+      ${!this._historyMode || this._historyMode === "timeline"
+        ? ''
+        : (activeItem ? this._renderSelectedItemMeta(activeItem, isReviewsMode, camName, pre, post, getMediaUrl, canPrev, canNext) : '')}
 
       <div class="history-controls-panel">
         <div class="history-toolbar">
-          <div class="history-toggle-wrap" role="group" aria-label="History Mode">
+          <div class="history-toggle-wrap ${this._reviewsSupported ? 'three-way' : ''}" role="group" aria-label="History Mode">
+            ${this._reviewsSupported ? html`
+              <button class="history-toggle-btn ${this._historyMode === 'reviews' ? 'active' : ''}" @click=${() => (this._historyMode = 'reviews')}><ha-ripple></ha-ripple>Reviews</button>
+            ` : ''}
             <button class="history-toggle-btn ${this._historyMode === 'events' ? 'active' : ''}" @click=${() => (this._historyMode = 'events')}><ha-ripple></ha-ripple>Events</button>
             <button class="history-toggle-btn ${this._historyMode === 'timeline' ? 'active' : ''}" @click=${() => (this._historyMode = 'timeline')}><ha-ripple></ha-ripple>Timeline</button>
           </div>
 
           <div class="history-date-actions">
+            <button
+              class="icon-pill-btn"
+              title="Previous day"
+              aria-label="Previous day"
+              @click=${() => this._shiftSelectedDate(-1)}
+            >
+              <ha-ripple></ha-ripple>
+              ${Icons.ChevronLeft}
+            </button>
             <div class="date-picker-wrap">
               ${Icons.Calendar}
               <input
                 type="date"
                 class="history-date-picker"
                 .value=${this._selectedDate}
+                max=${this._getTodayDateStr()}
                 @change=${(e) => {
                   this._eventFilter = "all";
                   this._zoneOnlyFilter = false;
+                  this._retainedOnlyFilter = false;
+                  this._reviewSeverityFilter = "all";
                   this._timelineCursorTime = null;
                   this._loadedVodStart = null;
                   this._loadedVodEnd = null;
@@ -1641,9 +2006,19 @@ class CameraDashboardCard extends LitElement {
               />
             </div>
             <button
+              class="icon-pill-btn"
+              title="Next day"
+              aria-label="Next day"
+              ?disabled=${isToday}
+              @click=${() => this._shiftSelectedDate(1)}
+            >
+              <ha-ripple></ha-ripple>
+              ${Icons.ChevronRight}
+            </button>
+            <button
               class="icon-pill-btn ${this._fetchingEvents ? 'spinning' : ''}"
-              title="Refresh events"
-              aria-label="Refresh events"
+              title="Refresh history"
+              aria-label="Refresh history"
               @click=${() => this._fetchEvents(true)}
             >
               <ha-ripple></ha-ripple>
@@ -1652,7 +2027,40 @@ class CameraDashboardCard extends LitElement {
           </div>
         </div>
 
-        ${this._historyMode === "events" && this._events.length > 0 ? html`
+        ${isReviewsMode && (this._reviews || []).length > 0 ? html`
+          <div class="filter-chips-row">
+            <button class="filter-chip ${this._reviewSeverityFilter === 'all' ? 'active' : ''}" @click=${() => this._setReviewSeverityFilter("all")}>
+              <ha-ripple></ha-ripple>
+              All (${this._reviews.length})
+            </button>
+            ${alertCount > 0 ? html`
+              <button class="filter-chip ${this._reviewSeverityFilter === 'alert' ? 'active' : ''}" @click=${() => this._setReviewSeverityFilter("alert")}>
+                <ha-ripple></ha-ripple>
+                Alerts (${alertCount})
+              </button>
+            ` : ''}
+            ${detectionCount > 0 ? html`
+              <button class="filter-chip ${this._reviewSeverityFilter === 'detection' ? 'active' : ''}" @click=${() => this._setReviewSeverityFilter("detection")}>
+                <ha-ripple></ha-ripple>
+                Detections (${detectionCount})
+              </button>
+            ` : ''}
+            ${unreviewedCount > 0 ? html`
+              <button class="filter-chip ${this._reviewSeverityFilter === 'unreviewed' ? 'active' : ''}" @click=${() => this._setReviewSeverityFilter("unreviewed")}>
+                <ha-ripple></ha-ripple>
+                Unreviewed (${unreviewedCount})
+              </button>
+            ` : ''}
+            ${labelList.map(([label, count]) => html`
+              <button class="filter-chip ${this._eventFilter === label ? 'active' : ''}" @click=${() => this._setEventFilter(this._eventFilter === label ? "all" : label)}>
+                <ha-ripple></ha-ripple>
+                ${formatSettingName(label)} (${count})
+              </button>
+            `)}
+          </div>
+        ` : ''}
+
+        ${isEventsMode && (this._events || []).length > 0 ? html`
           <div class="filter-chips-row">
             <button class="filter-chip ${this._eventFilter === 'all' ? 'active' : ''}" @click=${() => this._setEventFilter("all")}>
               <ha-ripple></ha-ripple>
@@ -1670,18 +2078,32 @@ class CameraDashboardCard extends LitElement {
                 In Zone
               </button>
             ` : ''}
+            ${hasRetainedEvents ? html`
+              <button class="filter-chip ${this._retainedOnlyFilter ? 'active' : ''}" @click=${() => this._toggleRetainedFilter()}>
+                <ha-ripple></ha-ripple>
+                Saved
+              </button>
+            ` : ''}
           </div>
         ` : ''}
 
         <div class="timeline-wrapper">
-          ${this._historyMode === "events" ? this._renderEventsScroller(getMediaUrl, filteredEvents) : this._renderTimelineScrubber()}
+          ${isReviewsMode
+            ? this._renderReviewsScroller(camName, clientId, getMediaUrl, filteredReviews)
+            : isEventsMode
+              ? this._renderEventsScroller(getMediaUrl, filteredEvents)
+              : this._renderTimelineScrubber()}
         </div>
 
         ${this._historyMode === "timeline" ? html`
-          <div class="timeline-controls" style="display: flex; justify-content: center; gap: 12px; margin: 12px 0;">
+          <div class="timeline-controls" style="display: flex; justify-content: center; gap: 10px; margin: 12px 0;">
             <button class="action-btn" style="flex: 1; justify-content: center;" @click=${() => this._skipTimeline(-10)}>
               <ha-ripple></ha-ripple>
               <ha-icon icon="mdi:rewind-10" style="margin-right: 4px;"></ha-icon> -10s
+            </button>
+            <button class="action-btn secondary" style="flex: 0 0 auto; min-width: 72px; justify-content: center;" title="Cycle Playback Speed" @click=${() => this._cyclePlaybackRate()}>
+              <ha-ripple></ha-ripple>
+              ${this._playbackRate}x
             </button>
             <button class="action-btn" style="flex: 1; justify-content: center;" @click=${() => this._skipTimeline(10)}>
               <ha-ripple></ha-ripple>
@@ -1693,43 +2115,129 @@ class CameraDashboardCard extends LitElement {
             <div class="legend-item"><span class="legend-dot" style="background: #f59e0b;"></span>Vehicle</div>
             <div class="legend-item"><span class="legend-dot" style="background: #10b981;"></span>Animal</div>
             <div class="legend-item"><span class="legend-dot" style="background: #ef4444;"></span>Motion</div>
+            <div class="legend-item"><span class="legend-dot" style="background: color-mix(in srgb, var(--m3-primary) 35%, transparent);"></span>Recorded</div>
           </div>
         ` : ''}
       </div>
     `;
   }
 
-  _renderSelectedEventMeta(ev, camName, pre, post, getMediaUrl) {
-    const startStr = new Date(ev.start_time * 1000).toLocaleTimeString([], {
+  _renderSelectedItemMeta(item, isReview, camName, pre, post, getMediaUrl, canPrev, canNext) {
+    const startStr = new Date(item.start_time * 1000).toLocaleTimeString([], {
       hour: "numeric",
       minute: "2-digit",
       second: "2-digit",
     });
-    const rawSub = Array.isArray(ev.sub_label) ? ev.sub_label[0] : ev.sub_label;
-    const subLabel = rawSub ? String(rawSub) : "";
-    const zones = Array.isArray(ev.zones) && ev.zones.length > 0 ? ev.zones.map(formatSettingName).join(", ") : "";
-    const trackedSec = (ev.end_time || Math.floor(Date.now() / 1000)) - ev.start_time;
-    const trackedLabel = ev.end_time ? `Tracked ${this._formatDuration(trackedSec)}` : "In Progress";
+
+    const zonesArr = isReview ? (item.data?.zones || []) : (item.zones || []);
+    const zones = Array.isArray(zonesArr) && zonesArr.length > 0 ? zonesArr.map(formatSettingName).join(", ") : "";
+    const trackedSec = (item.end_time || Math.floor(Date.now() / 1000)) - item.start_time;
+    const trackedLabel = item.end_time ? `Tracked ${this._formatDuration(trackedSec)}` : "In Progress";
+
+    let titleText = "";
+    let genaiSummary = "";
+    let retainEventId = null;
+    let isRetained = false;
+
+    if (isReview) {
+      const objs = Array.isArray(item.data?.objects) && item.data.objects.length > 0
+        ? item.data.objects.map(formatSettingName).join(", ")
+        : "Activity";
+      const aiTitle = item.data?.metadata?.title;
+      genaiSummary = item.data?.metadata?.shortSummary || item.data?.metadata?.summary || "";
+      titleText = aiTitle || objs;
+      const linkedIds = Array.isArray(item.data?.detections) ? item.data.detections : [];
+      if (linkedIds.length > 0) {
+        retainEventId = linkedIds[0];
+        const linkedEv = (this._events || []).find((e) => e.id === retainEventId);
+        isRetained = !!linkedEv?.retain_indefinitely;
+      }
+    } else {
+      const rawSub = Array.isArray(item.sub_label) ? item.sub_label[0] : item.sub_label;
+      const subLabel = rawSub ? String(rawSub) : "";
+      titleText = `${formatSettingName(item.label)}${subLabel ? ` · ${subLabel}` : ""}`;
+      retainEventId = item.id;
+      isRetained = !!item.retain_indefinitely;
+    }
+
+    const showClipDownload = isReview || item.has_clip;
 
     return html`
       <div class="event-meta-bar">
         <div class="event-meta-info">
           <div class="event-meta-title">
-            <span>${formatSettingName(ev.label)}${subLabel ? ` · ${subLabel}` : ""}</span>
-            ${ev.has_clip && (pre > 0 || post > 0) ? html`
+            ${isReview ? html`
+              <span class="severity-pill ${item.severity === 'alert' ? 'alert' : 'detection'}">
+                ${item.severity === 'alert' ? 'Alert' : 'Detection'}
+              </span>
+            ` : ''}
+            <span>${titleText}</span>
+            ${showClipDownload && (pre > 0 || post > 0) ? html`
               <span class="event-pad-pill">+${pre}s / +${post}s</span>
             ` : ''}
           </div>
+          ${genaiSummary ? html`<div class="genai-summary-line">${genaiSummary}</div>` : ''}
           <div class="event-meta-sub">
             ${startStr} · ${trackedLabel}${zones ? ` · ${zones}` : ""}
           </div>
         </div>
         <div class="event-meta-actions">
           <button
+            class="meta-action-btn icon-only"
+            title="Newer clip"
+            aria-label="Newer clip"
+            ?disabled=${!canPrev}
+            @click=${() => this._stepHistoryItem(-1)}
+          >
+            <ha-ripple></ha-ripple>
+            ${Icons.SkipPrevious}
+          </button>
+          <button
+            class="meta-action-btn icon-only"
+            title="Older clip"
+            aria-label="Older clip"
+            ?disabled=${!canNext}
+            @click=${() => this._stepHistoryItem(1)}
+          >
+            <ha-ripple></ha-ripple>
+            ${Icons.SkipNext}
+          </button>
+          <button
+            class="meta-action-btn"
+            title="Cycle Playback Speed"
+            @click=${() => this._cyclePlaybackRate()}
+          >
+            <ha-ripple></ha-ripple>
+            ${Icons.PlaySpeed}
+            <span>${this._playbackRate}x</span>
+          </button>
+          ${isReview ? html`
+            <button
+              class="meta-action-btn ${item.has_been_reviewed ? 'active' : ''}"
+              title="${item.has_been_reviewed ? 'Mark Unreviewed' : 'Mark Reviewed'}"
+              @click=${() => this._toggleReviewViewed(item)}
+            >
+              <ha-ripple></ha-ripple>
+              ${item.has_been_reviewed ? Icons.CheckCircle : Icons.CheckCircleOutline}
+              <span>${item.has_been_reviewed ? 'Reviewed' : 'Mark Read'}</span>
+            </button>
+          ` : ''}
+          ${retainEventId ? html`
+            <button
+              class="meta-action-btn ${isRetained ? 'active' : ''}"
+              title="${isRetained ? 'Remove Indefinite Retention' : 'Save Clip Indefinitely'}"
+              @click=${() => this._toggleEventRetain(retainEventId, isRetained)}
+            >
+              <ha-ripple></ha-ripple>
+              ${isRetained ? Icons.Bookmark : Icons.BookmarkOutline}
+              <span>${isRetained ? 'Saved' : 'Save'}</span>
+            </button>
+          ` : ''}
+          <button
             class="meta-action-btn"
             title="Jump to Timeline"
             @click=${() => {
-              this._timelineCursorTime = Math.max(0, ev.start_time - pre);
+              this._timelineCursorTime = Math.max(0, item.start_time - pre);
               this._historyMode = "timeline";
             }}
           >
@@ -1737,11 +2245,11 @@ class CameraDashboardCard extends LitElement {
             ${Icons.History}
             <span>Timeline</span>
           </button>
-          ${ev.has_clip ? html`
+          ${showClipDownload ? html`
             <a
               class="meta-action-btn"
-              href="${this._eventDownloadUrl || getMediaUrl(ev.id, "clip.mp4")}"
-              download="frigate-${camName}-${ev.id}.mp4"
+              href="${this._eventDownloadUrl || getMediaUrl(retainEventId || item.id, "clip.mp4")}"
+              download="frigate-${camName}-${item.id}.mp4"
               target="_blank"
               rel="noopener"
               title="Download Clip"
@@ -1757,7 +2265,7 @@ class CameraDashboardCard extends LitElement {
   }
 
   // --- Shared VOD Stream Attacher ---
-  async _attachVodStream(videoEl, { vodUrl, startPosition = 0, isTimeline = false, onFallback = null, isStale = () => false }) {
+  async _attachVodStream(videoEl, { vodUrl, nativeVodUrl = null, startPosition = 0, isTimeline = false, onFallback = null, isStale = () => false }) {
     const abortCtrl = new AbortController();
     if (isTimeline) {
       this._vodAbortController = abortCtrl;
@@ -1766,39 +2274,14 @@ class CameraDashboardCard extends LitElement {
     }
     const { signal } = abortCtrl;
 
-    if (videoEl.canPlayType("application/vnd.apple.mpegurl")) {
-      videoEl.src = vodUrl;
-      videoEl.addEventListener(
-        "loadedmetadata",
-        () => {
-          if (isStale()) return;
-          this._loadingVod = false;
-          if (startPosition > 0) videoEl.currentTime = startPosition;
-          videoEl.play().catch((e) => {
-            if (e.name !== "NotSupportedError") console.warn(e);
-          });
-        },
-        { once: true, signal }
-      );
-      videoEl.addEventListener(
-        "error",
-        () => {
-          if (isStale()) return;
-          this._loadingVod = false;
-          if (onFallback) onFallback();
-          else this._showToast("Playback gap: Missing video segment.");
-        },
-        { once: true, signal }
-      );
-      return;
-    }
-
+    // Prefer hls.js first so Bearer Authorization headers are attached to master.m3u8, index*.m3u8, and .m4s segments.
     try {
       const Hls = await this._loadHls();
       if (isStale() || !videoEl.isConnected) return;
 
       if (Hls.isSupported()) {
         let networkRetries = 0;
+        let skipAttempts = 0;
         let mediaRecovered = false;
         const hls = new Hls({
           startPosition,
@@ -1816,6 +2299,10 @@ class CameraDashboardCard extends LitElement {
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           if (isStale()) return;
           this._loadingVod = false;
+          videoEl.playbackRate = this._playbackRate;
+          if (startPosition > 0 && Math.abs((videoEl.currentTime || 0) - startPosition) > 2) {
+            videoEl.currentTime = startPosition;
+          }
           videoEl.play().catch((e) => {
             if (e.name !== "NotSupportedError") console.warn(e);
           });
@@ -1824,8 +2311,16 @@ class CameraDashboardCard extends LitElement {
         hls.on(Hls.Events.ERROR, (event, data) => {
           if (isStale() || !data.fatal) return;
           switch (data.type) {
-            case Hls.ErrorTypes.NETWORK_ERROR:
-              if (networkRetries < 1) {
+            case Hls.ErrorTypes.NETWORK_ERROR: {
+              const status = data.response?.code;
+              if ((status === 502 || status === 503) && skipAttempts < 2) {
+                skipAttempts++;
+                const nextPos = Math.max(startPosition, videoEl.currentTime || 0) + 12;
+                console.warn(`HLS ${status} on segment, skipping ahead to ${nextPos}s...`);
+                videoEl.currentTime = nextPos;
+                hls.startLoad(nextPos);
+                this._showToast("Skipped damaged video segment (+12s)");
+              } else if (networkRetries < 1) {
                 networkRetries++;
                 console.warn("HLS Network Error (likely a gap). Recovering...");
                 hls.startLoad();
@@ -1838,6 +2333,7 @@ class CameraDashboardCard extends LitElement {
                 else this._showToast("Timeline gap: Playback stopped.");
               }
               break;
+            }
             case Hls.ErrorTypes.MEDIA_ERROR:
               if (!mediaRecovered) {
                 mediaRecovered = true;
@@ -1862,16 +2358,44 @@ class CameraDashboardCard extends LitElement {
               break;
           }
         });
-      } else {
-        this._loadingVod = false;
-        if (onFallback) onFallback();
+        return;
       }
     } catch (err) {
       if (isStale()) return;
-      this._loadingVod = false;
-      if (onFallback) onFallback();
-      else this._showToast("Failed to load video player.");
     }
+
+    // Native HLS fallback (e.g. iOS Safari where MSE / Hls.isSupported() is unavailable)
+    if (videoEl.canPlayType("application/vnd.apple.mpegurl")) {
+      videoEl.src = nativeVodUrl || vodUrl;
+      videoEl.addEventListener(
+        "loadedmetadata",
+        () => {
+          if (isStale()) return;
+          this._loadingVod = false;
+          videoEl.playbackRate = this._playbackRate;
+          if (startPosition > 0) videoEl.currentTime = startPosition;
+          videoEl.play().catch((e) => {
+            if (e.name !== "NotSupportedError") console.warn(e);
+          });
+        },
+        { once: true, signal }
+      );
+      videoEl.addEventListener(
+        "error",
+        () => {
+          if (isStale()) return;
+          this._loadingVod = false;
+          if (onFallback) onFallback();
+          else this._showToast("Playback gap: Missing video segment.");
+        },
+        { once: true, signal }
+      );
+      return;
+    }
+
+    this._loadingVod = false;
+    if (onFallback) onFallback();
+    else this._showToast("Failed to load video player.");
   }
 
   async _setupEventVideo(ev) {
@@ -1904,12 +2428,14 @@ class CameraDashboardCard extends LitElement {
     const rawEnd = ev.end_time ? Math.ceil(ev.end_time + post) : now;
     const endTs = Math.min(now, Math.max(startTs + 1, rawEnd));
 
-    const rawVodUrl = `/api/frigate/${clientId}/vod/${camName}/start/${startTs}/end/${endTs}/index.m3u8`;
+    const rawVodUrl = `/api/frigate/${clientId}/vod/${camName}/start/${startTs}/end/${endTs}/master.m3u8`;
+    const rawNativeUrl = `/api/frigate/${clientId}/vod/${camName}/start/${startTs}/end/${endTs}/index.m3u8`;
     const rawRecordingUrl = `/api/frigate/${clientId}/recording/${camName}/start/${startTs}/end/${endTs}`;
     const fallbackMp4Url = `/api/frigate/${clientId}/notifications/${ev.id}/clip.mp4`;
 
-    const [vodUrl, signedRecUrl] = await Promise.all([
+    const [vodUrl, nativeVodUrl, signedRecUrl] = await Promise.all([
       this._signFrigateUrl(rawVodUrl),
+      this._signFrigateUrl(rawNativeUrl),
       this._signFrigateUrl(rawRecordingUrl),
     ]);
 
@@ -1927,14 +2453,88 @@ class CameraDashboardCard extends LitElement {
       this._currentEventVideoId = ev.id;
       this._loadingVod = false;
       videoEl.src = fallbackMp4Url;
+      videoEl.playbackRate = this._playbackRate;
       videoEl.play().catch(() => {});
     };
 
     await this._attachVodStream(videoEl, {
       vodUrl,
+      nativeVodUrl,
       startPosition: 0,
       isTimeline: false,
       onFallback: fallbackToMp4,
+      isStale: () => reqId !== this._eventVideoAbort || !videoEl.isConnected,
+    });
+  }
+
+  async _setupReviewVideo(rev) {
+    const reqId = ++this._eventVideoAbort;
+    this._destroyEventHls();
+    this._currentEventVideoId = rev.id;
+    this._eventDownloadUrl = null;
+    this._loadingVod = true;
+
+    await this.updateComplete;
+    if (reqId !== this._eventVideoAbort || this._activeTab !== "history" || this._historyMode !== "reviews") {
+      return;
+    }
+
+    const videoEl = this.shadowRoot?.querySelector("#history-video-event");
+    if (!videoEl) {
+      this._loadingVod = false;
+      return;
+    }
+
+    videoEl.pause();
+    videoEl.removeAttribute("src");
+    videoEl.load();
+
+    const { camName, clientId } = this._getFrigateCameraInfo();
+    const pre = Math.max(0, Number(this.config.clip_pre_capture ?? 5));
+    const post = Math.max(0, Number(this.config.clip_post_capture ?? 30));
+    const now = Math.floor(Date.now() / 1000);
+    const startTs = Math.max(0, Math.floor(rev.start_time - pre));
+    const rawEnd = rev.end_time ? Math.ceil(rev.end_time + post) : now;
+    const endTs = Math.min(now, Math.max(startTs + 1, rawEnd));
+
+    const rawVodUrl = `/api/frigate/${clientId}/vod/${camName}/start/${startTs}/end/${endTs}/master.m3u8`;
+    const rawNativeUrl = `/api/frigate/${clientId}/vod/${camName}/start/${startTs}/end/${endTs}/index.m3u8`;
+    const rawRecordingUrl = `/api/frigate/${clientId}/recording/${camName}/start/${startTs}/end/${endTs}`;
+    const rawPreviewUrl = `/api/frigate/${clientId}/preview/${camName}/start/${startTs}/end/${endTs}`;
+
+    const [vodUrl, nativeVodUrl, signedRecUrl, signedPreviewUrl] = await Promise.all([
+      this._signFrigateUrl(rawVodUrl),
+      this._signFrigateUrl(rawNativeUrl),
+      this._signFrigateUrl(rawRecordingUrl),
+      this._signFrigateUrl(rawPreviewUrl),
+    ]);
+
+    if (reqId !== this._eventVideoAbort || !videoEl.isConnected || this._activeTab !== "history" || this._historyMode !== "reviews") {
+      return;
+    }
+
+    const linkedEvId = Array.isArray(rev.data?.detections) ? rev.data.detections[0] : null;
+    const fallbackClipUrl = linkedEvId ? `/api/frigate/${clientId}/notifications/${linkedEvId}/clip.mp4` : signedPreviewUrl;
+    this._eventDownloadUrl = signedRecUrl !== rawRecordingUrl ? signedRecUrl : fallbackClipUrl;
+
+    let didFallback = false;
+    const fallbackToPreview = () => {
+      if (didFallback || reqId !== this._eventVideoAbort || !videoEl.isConnected) return;
+      didFallback = true;
+      this._destroyEventHls();
+      this._currentEventVideoId = rev.id;
+      this._loadingVod = false;
+      videoEl.src = signedPreviewUrl !== rawPreviewUrl ? signedPreviewUrl : fallbackClipUrl;
+      videoEl.playbackRate = this._playbackRate;
+      videoEl.play().catch(() => {});
+    };
+
+    await this._attachVodStream(videoEl, {
+      vodUrl,
+      nativeVodUrl,
+      startPosition: 0,
+      isTimeline: false,
+      onFallback: fallbackToPreview,
       isStale: () => reqId !== this._eventVideoAbort || !videoEl.isConnected,
     });
   }
@@ -2015,7 +2615,65 @@ class CameraDashboardCard extends LitElement {
     this._setupTimelineVideo(cursorTime).finally(() => releaseSeekLock());
   }
 
+  _renderReviewsScroller(camName, clientId, getMediaUrl, reviewsToRender = this._reviews) {
+    const emptySvg = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='56'><rect width='100' height='56' fill='rgba(128,128,128,0.2)'/></svg>";
+    return html`
+      <div class="timeline-scroll" style="touch-action: pan-x;"
+             @pointerdown=${(e) => { e.stopPropagation(); this._isEventsPointerDown = true; this._eventsDragStartX = e.clientX; this._eventsDragStartScroll = e.currentTarget.scrollLeft; if(e.pointerType === 'mouse') e.currentTarget.setPointerCapture(e.pointerId); }}
+             @pointermove=${(e) => { e.stopPropagation(); if(this._isEventsPointerDown && e.pointerType === 'mouse') { e.currentTarget.scrollLeft = this._eventsDragStartScroll - (e.clientX - this._eventsDragStartX); } }}
+             @pointerup=${(e) => { e.stopPropagation(); this._isEventsPointerDown = false; if(e.pointerType === 'mouse') e.currentTarget.releasePointerCapture(e.pointerId); }}
+             @pointercancel=${(e) => { e.stopPropagation(); this._isEventsPointerDown = false; }}
+             @wheel=${(e) => { e.stopPropagation(); }}
+             @touchstart=${(e) => { e.stopPropagation(); }}
+             @touchmove=${(e) => { e.stopPropagation(); }}
+             @touchend=${(e) => { e.stopPropagation(); }}
+      >
+        ${(!reviewsToRender || reviewsToRender.length === 0)
+          ? html`<div style="padding: 0 16px; color: var(--secondary-text-color); font-size: 13px;">${(this._reviews || []).length === 0 ? "No reviews recorded for this date." : "No reviews match current filter."}</div>`
+          : ""}
+        ${(reviewsToRender || []).map((rev) => {
+          const d = new Date(rev.start_time * 1000);
+          const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+          const primaryObj = Array.isArray(rev.data?.objects) && rev.data.objects.length > 0 ? rev.data.objects[0] : "motion";
+          const icon = primaryObj === 'person' ? Icons.User : primaryObj === 'car' ? Icons.Car : primaryObj === 'dog' ? Icons.Dog : Icons.Activity;
+          const isActive = this._selectedReview?.id === rev.id;
+          const isHovered = this._hoveredTileId === rev.id;
+          const durationBadge = rev.end_time ? this._formatDuration(rev.end_time - rev.start_time) : "Live";
+          const zoneBadge = Array.isArray(rev.data?.zones) && rev.data.zones.length > 0 ? formatSettingName(rev.data.zones[0]) : "";
+          const aiTitle = rev.data?.metadata?.title;
+          const caption = aiTitle || zoneBadge || formatSettingName(primaryObj);
+          const staticThumb = getMediaUrl(rev.id, `${camName}/review_thumbnail.webp`);
+          const thumbSrc = (isActive || isHovered) ? getMediaUrl(rev.id, "review_preview.gif") : staticThumb;
+
+          return html`
+            <div
+              class="timeline-node ${isActive ? 'active' : ''} ${!rev.has_been_reviewed ? 'unreviewed' : ''}"
+              @pointerenter=${() => { this._hoveredTileId = rev.id; }}
+              @pointerleave=${() => { if (this._hoveredTileId === rev.id) this._hoveredTileId = null; }}
+              @click=${() => {
+                this._selectedReview = rev;
+                this._timelineCursorTime = null;
+              }}
+            >
+              <ha-ripple></ha-ripple>
+              <div class="timeline-time">${timeStr}</div>
+              <div class="timeline-dot-wrapper"><div class="timeline-dot ${rev.severity === 'alert' ? 'sev-alert' : ''}"></div></div>
+              <div class="timeline-thumb">
+                <img src="${thumbSrc}" @error=${(e) => { if (e.target.src !== staticThumb && !e.target.dataset.fb) { e.target.dataset.fb = "1"; e.target.src = staticThumb; } else { e.target.src = emptySvg; } }}/>
+                <div class="timeline-duration-badge">${durationBadge}</div>
+                ${!rev.has_been_reviewed ? html`<div class="tile-reviewed-dot" title="Unreviewed"></div>` : ''}
+                <div class="timeline-badge">${icon}</div>
+              </div>
+              <div class="timeline-caption" title="${caption}">${caption}</div>
+            </div>
+          `;
+        })}
+      </div>
+    `;
+  }
+
   _renderEventsScroller(getMediaUrl, eventsToRender = this._events) {
+    const emptySvg = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='56'><rect width='100' height='56' fill='rgba(128,128,128,0.2)'/></svg>";
     return html`
       <div class="timeline-scroll" style="touch-action: pan-x;"
              @pointerdown=${(e) => { e.stopPropagation(); this._isEventsPointerDown = true; this._eventsDragStartX = e.clientX; this._eventsDragStartScroll = e.currentTarget.scrollLeft; if(e.pointerType === 'mouse') e.currentTarget.setPointerCapture(e.pointerId); }}
@@ -2035,22 +2693,31 @@ class CameraDashboardCard extends LitElement {
           const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
           const icon = ev.label === 'person' ? Icons.User : ev.label === 'car' ? Icons.Car : ev.label === 'dog' ? Icons.Dog : Icons.Activity;
           const isActive = this._selectedEvent?.id === ev.id;
+          const isHovered = this._hoveredTileId === ev.id;
           const durationBadge = ev.end_time ? this._formatDuration(ev.end_time - ev.start_time) : "Live";
           const rawSub = Array.isArray(ev.sub_label) ? ev.sub_label[0] : ev.sub_label;
           const zoneBadge = Array.isArray(ev.zones) && ev.zones.length > 0 ? formatSettingName(ev.zones[0]) : "";
           const caption = rawSub ? String(rawSub) : (zoneBadge || formatSettingName(ev.label));
+          const staticThumb = getMediaUrl(ev.id, "thumbnail.jpg");
+          const thumbSrc = (isActive || isHovered) ? getMediaUrl(ev.id, "event_preview.gif") : staticThumb;
 
           return html`
-            <div class="timeline-node ${isActive ? 'active' : ''}" @click=${() => {
-              this._selectedEvent = ev;
-              this._timelineCursorTime = null;
-            }}>
+            <div
+              class="timeline-node ${isActive ? 'active' : ''}"
+              @pointerenter=${() => { this._hoveredTileId = ev.id; }}
+              @pointerleave=${() => { if (this._hoveredTileId === ev.id) this._hoveredTileId = null; }}
+              @click=${() => {
+                this._selectedEvent = ev;
+                this._timelineCursorTime = null;
+              }}
+            >
               <ha-ripple></ha-ripple>
               <div class="timeline-time">${timeStr}</div>
               <div class="timeline-dot-wrapper"><div class="timeline-dot"></div></div>
               <div class="timeline-thumb">
-                <img src="${getMediaUrl(ev.id, "thumbnail.jpg")}" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'100\\' height=\\'56\\'><rect width=\\'100\\' height=\\'56\\' fill=\\'%231e293b\\'/></svg>'"/>
+                <img src="${thumbSrc}" @error=${(e) => { if (e.target.src !== staticThumb && !e.target.dataset.fb) { e.target.dataset.fb = "1"; e.target.src = staticThumb; } else { e.target.src = emptySvg; } }}/>
                 <div class="timeline-duration-badge">${durationBadge}</div>
+                ${ev.retain_indefinitely ? html`<div class="tile-status-badge" title="Saved indefinitely">${Icons.Bookmark}</div>` : ''}
                 <div class="timeline-badge">${icon}</div>
               </div>
               <div class="timeline-caption" title="${caption}">${caption}</div>
@@ -2062,11 +2729,12 @@ class CameraDashboardCard extends LitElement {
   }
 
   _renderTimelineScrubber() {
-    if (!this._events) return html``;
+    if (!this._events && !this._reviews) return html``;
 
     const { startOfDay } = this._getDateRange();
     const fallbackTime = this._getDefaultTimelineTime(startOfDay);
-    const displayCursorTime = this._timelineCursorTime || (this._selectedEvent ? this._selectedEvent.start_time : fallbackTime);
+    const activeItem = this._selectedReview || this._selectedEvent;
+    const displayCursorTime = this._timelineCursorTime || (activeItem ? activeItem.start_time : fallbackTime);
 
     return html`
       <div class="global-timeline-viewport">
@@ -2086,13 +2754,19 @@ class CameraDashboardCard extends LitElement {
         >
             <div class="global-timeline-padding">
                 <div class="global-timeline-track">
+                   ${(this._dayRecordings || []).map((span) => {
+                       const left = Math.max(0, Math.min(100, ((span.start - startOfDay) / 86400) * 100));
+                       const right = Math.max(left, Math.min(100, ((span.end - startOfDay) / 86400) * 100));
+                       const width = Math.max(0.1, right - left);
+                       return html`<div class="timeline-coverage-block" style="left: ${left}%; width: ${width}%;"></div>`;
+                   })}
                    ${Array.from({length: 25}).map((_, i) => html`
                       <div class="time-marker-tick" style="left: ${(i / 24) * 100}%"></div>
                       <div class="time-marker" style="left: ${(i / 24) * 100}%">
                         ${i === 0 || i === 24 ? '12am' : i === 12 ? '12pm' : i > 12 ? `${i-12}pm` : `${i}am`}
                       </div>
                    `)}
-                   ${this._events.map(ev => {
+                   ${(this._events || []).map(ev => {
                        const left = Math.max(0, ((ev.start_time - startOfDay) / 86400) * 100);
                        const width = Math.max(0.2, (((ev.end_time || ev.start_time + 10) - ev.start_time) / 86400) * 100);
                        const color = ev.label === 'person' ? '#3b82f6' : ev.label === 'car' ? '#f59e0b' : ev.label === 'dog' ? '#10b981' : '#ef4444';
@@ -2129,30 +2803,38 @@ class CameraDashboardCard extends LitElement {
       targetTime = Math.max(startOfDay, now - 60);
     }
 
-    const startWindow = Math.floor(targetTime - 5);
-    let endWindow = Math.floor(targetTime + 3600);
-    if (endWindow > now) endWindow = now;
-    if (startWindow > now) {
+    // Hour-aligned VOD window (matching Frigate UI) for fast native scrubbing & avoiding mid-segment clipFrom edges
+    const hourStart = Math.max(startOfDay, Math.floor(targetTime / 3600) * 3600);
+    let hourEnd = Math.min(now, hourStart + 3600);
+    if (hourEnd <= hourStart) {
+      hourEnd = Math.min(now, hourStart + 60);
+    }
+    if (hourStart > now) {
       this._loadingVod = false;
       this._showToast("Cannot load future recordings.");
       return;
     }
 
-    this._loadedVodStart = startWindow;
-    this._loadedVodEnd = endWindow;
+    this._loadedVodStart = hourStart;
+    this._loadedVodEnd = hourEnd;
     this._loadingVod = true;
 
-    const rawVodUrl = `/api/frigate/${clientId}/vod/${camName}/start/${startWindow}/end/${endWindow}/index.m3u8`;
-    const vodUrl = await this._signFrigateUrl(rawVodUrl);
+    const rawVodUrl = `/api/frigate/${clientId}/vod/${camName}/start/${hourStart}/end/${hourEnd}/master.m3u8`;
+    const rawNativeUrl = `/api/frigate/${clientId}/vod/${camName}/start/${hourStart}/end/${hourEnd}/index.m3u8`;
+    const [vodUrl, nativeVodUrl] = await Promise.all([
+      this._signFrigateUrl(rawVodUrl),
+      this._signFrigateUrl(rawNativeUrl),
+    ]);
     if (reqId !== this._timelineVideoAbort || !videoEl.isConnected || this._activeTab !== "history" || this._historyMode !== "timeline") {
       return;
     }
 
-    const offset = Math.max(0, targetTime - startWindow);
+    const offset = Math.max(0, targetTime - hourStart);
     this._destroyTimelineHls();
 
     await this._attachVodStream(videoEl, {
       vodUrl,
+      nativeVodUrl,
       startPosition: offset,
       isTimeline: true,
       isStale: () => reqId !== this._timelineVideoAbort || !videoEl.isConnected,
@@ -3220,7 +3902,7 @@ class CameraDashboardCard extends LitElement {
       .history-toggle-wrap {
         display: flex;
         flex: 1 1 170px;
-        max-width: 220px;
+        max-width: 240px;
         min-width: 0;
         background: transparent;
         border: none;
@@ -3228,6 +3910,10 @@ class CameraDashboardCard extends LitElement {
         padding: 0;
         gap: 2px;
         box-sizing: border-box;
+      }
+      .history-toggle-wrap.three-way {
+        flex: 1 1 230px;
+        max-width: 290px;
       }
       .history-toggle-btn {
         position: relative;
@@ -3285,9 +3971,13 @@ class CameraDashboardCard extends LitElement {
         background: var(--m3-surface-highest);
         color: var(--m3-on-surface);
       }
-      .icon-pill-btn:active {
+      .icon-pill-btn:active:not(:disabled) {
         border-radius: var(--m3-radius-md);
         transform: scale(0.92);
+      }
+      .icon-pill-btn:disabled {
+        opacity: 0.38;
+        cursor: not-allowed;
       }
       .icon-pill-btn.spinning ha-icon,
       .icon-pill-btn.spinning svg {
@@ -3399,12 +4089,47 @@ class CameraDashboardCard extends LitElement {
         cursor: pointer;
         transition: background var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
       }
-      .meta-action-btn:hover {
+      .meta-action-btn:hover:not(:disabled) {
         background: var(--m3-surface-highest);
       }
-      .meta-action-btn:active {
+      .meta-action-btn:active:not(:disabled) {
         border-radius: var(--m3-radius-sm);
         transform: scale(0.95);
+      }
+      .meta-action-btn.active {
+        background: var(--m3-secondary-container);
+        color: var(--m3-on-secondary-container);
+        border-color: color-mix(in srgb, var(--m3-primary) 45%, transparent);
+      }
+      .meta-action-btn:disabled {
+        opacity: 0.38;
+        cursor: not-allowed;
+      }
+      .meta-action-btn.icon-only {
+        padding: 6px 8px;
+        min-width: 36px;
+        justify-content: center;
+      }
+      .severity-pill {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: var(--m3-radius-full);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+      .severity-pill.alert {
+        background: color-mix(in srgb, var(--m3-danger) 18%, transparent);
+        color: var(--m3-danger);
+      }
+      .severity-pill.detection {
+        background: var(--m3-secondary-container);
+        color: var(--m3-on-secondary-container);
+      }
+      .genai-summary-line {
+        font-size: 12px;
+        color: var(--m3-on-surface);
+        line-height: 1.35;
       }
       .meta-action-btn ha-icon,
       .meta-action-btn svg {
@@ -3443,6 +4168,14 @@ class CameraDashboardCard extends LitElement {
         background: var(--m3-surface-highest);
         border-radius: var(--m3-radius-full);
         box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+      }
+      .timeline-coverage-block {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        background: color-mix(in srgb, var(--m3-primary) 35%, transparent);
+        border-radius: var(--m3-radius-full);
+        pointer-events: none;
       }
       .timeline-event-block {
         position: absolute;
@@ -3614,6 +4347,39 @@ class CameraDashboardCard extends LitElement {
       .timeline-node.active .timeline-dot {
         background: var(--m3-primary);
         box-shadow: 0 0 0 3px color-mix(in srgb, var(--m3-primary) 22%, transparent);
+      }
+      .timeline-dot.sev-alert {
+        background: var(--m3-danger);
+      }
+      .timeline-node.unreviewed .timeline-time {
+        color: var(--m3-primary);
+        font-weight: 700;
+      }
+      .tile-reviewed-dot {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        width: 8px;
+        height: 8px;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-primary);
+        box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55);
+      }
+      .tile-status-badge {
+        position: absolute;
+        bottom: 4px;
+        left: 4px;
+        background: rgba(0, 0, 0, 0.68);
+        color: #ffffff;
+        border-radius: var(--m3-radius-full);
+        width: 20px;
+        height: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .tile-status-badge ha-icon {
+        --mdc-icon-size: 13px;
       }
       
       .timeline-thumb {
