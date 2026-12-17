@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.4.0";
+const CARD_VERSION = "1.4.1";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -3920,13 +3920,15 @@ class CameraDashboardCard extends LitElement {
         overflow: hidden;
         flex: 1;
         min-width: 0;
-        min-height: 40px;
+        min-height: 36px;
+        height: 36px;
         border: none;
         background: var(--m3-surface-high);
-        padding: 8px 12px;
+        padding: 6px 10px;
         border-radius: 8px;
         font-size: var(--md-sys-typescale-label-medium-size, 13px);
         font-weight: 600;
+        line-height: 1;
         color: var(--m3-on-surface-variant);
         cursor: pointer;
         transition: background var(--m3-effects-default), color var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
@@ -4920,16 +4922,18 @@ class CameraDashboardCard extends LitElement {
       @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
       @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
 
-      @container (max-width: 430px) {
+      @container (max-width: 500px) {
         .history-toolbar {
           flex-direction: column;
           align-items: stretch;
           gap: 8px;
         }
-        .history-toggle-wrap {
-          flex: none;
+        .history-toggle-wrap,
+        .history-toggle-wrap.three-way {
+          flex: 0 0 auto;
           width: 100%;
           max-width: none;
+          height: auto;
         }
         .history-date-actions {
           width: 100%;
@@ -4950,10 +4954,12 @@ class CameraDashboardCard extends LitElement {
           align-items: stretch;
           gap: 8px;
         }
-        .history-toggle-wrap {
-          flex: none;
+        .history-toggle-wrap,
+        .history-toggle-wrap.three-way {
+          flex: 0 0 auto;
           width: 100%;
           max-width: none;
+          height: auto;
         }
         .history-date-actions {
           width: 100%;
