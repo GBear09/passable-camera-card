@@ -5,6 +5,12 @@ All notable changes to **Passable Camera Card** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1] - 2026-12-18
+
+### Fixed
+- **Fullscreen History Rail 230px Vertical Gap**: Overrode `.history-toggle-wrap.three-way`'s `flex: 1 1 230px` cascade inside `.history-fs-rail` (`flex: 0 0 auto !important;`) so the `Reviews` / `Events` / `Timeline` mode tabs no longer create a large dead gap above the date picker.
+- **Fullscreen Rail & Vertical Timeline Space Optimization**: Tightened header, date row, clip list item, and action footer padding/heights to maximize scrollable space on landscape phones, and moved vertical timeline hour labels to the left with a wider `18px` recording/event bar and centered playhead.
+
 ## [1.5.0] - 2026-12-18
 
 ### Added

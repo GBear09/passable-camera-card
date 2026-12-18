@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.5.0";
+const CARD_VERSION = "1.5.1";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -4469,28 +4469,25 @@ class CameraDashboardCard extends LitElement {
       .fs-rail-header {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding: 10px 10px 8px;
+        gap: 6px;
+        padding: 6px 8px;
         border-bottom: 1px solid var(--m3-outline-variant);
         background: var(--m3-surface);
         flex-shrink: 0;
       }
 
-      .fs-mode-tabs {
-        flex: 0 0 auto;
+      .history-fs-rail .history-toggle-wrap,
+      .history-fs-rail .history-toggle-wrap.three-way {
+        flex: 0 0 auto !important;
         width: 100%;
         max-width: none;
+        height: auto;
       }
-      .fs-mode-tabs.three-way {
-        flex: 0 0 auto;
-        width: 100%;
-        max-width: none;
-      }
-      .fs-mode-tabs .history-toggle-btn {
-        min-height: 32px;
-        height: 32px;
+      .history-fs-rail .history-toggle-btn {
+        min-height: 30px;
+        height: 30px;
         padding: 4px 6px;
-        font-size: 12px;
+        font-size: 11px;
       }
 
       .fs-date-row {
@@ -4505,8 +4502,8 @@ class CameraDashboardCard extends LitElement {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 32px;
-        height: 32px;
+        width: 28px;
+        height: 28px;
         flex-shrink: 0;
         border-radius: var(--m3-radius-full);
         border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
@@ -4538,8 +4535,8 @@ class CameraDashboardCard extends LitElement {
         align-items: center;
         border: 1px solid var(--md-sys-color-outline, var(--m3-outline));
         border-radius: 4px;
-        padding: 0 8px;
-        height: 32px;
+        padding: 0 6px;
+        height: 28px;
         box-sizing: border-box;
         background: transparent;
       }
@@ -4550,7 +4547,7 @@ class CameraDashboardCard extends LitElement {
         border: none;
         color: var(--m3-on-surface);
         font-family: inherit;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 500;
         font-variant-numeric: tabular-nums;
         outline: none;
@@ -4571,10 +4568,10 @@ class CameraDashboardCard extends LitElement {
         min-height: 0;
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding: 8px;
+        padding: 6px 8px;
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 5px;
         scrollbar-width: thin;
       }
       .fs-empty-state {
@@ -4590,8 +4587,8 @@ class CameraDashboardCard extends LitElement {
         box-sizing: border-box;
         display: flex;
         align-items: center;
-        gap: 10px;
-        padding: 6px;
+        gap: 8px;
+        padding: 5px 6px;
         border-radius: var(--m3-radius-md);
         border: 1px solid transparent;
         background: var(--m3-surface);
@@ -4622,7 +4619,7 @@ class CameraDashboardCard extends LitElement {
       }
       .fs-clip-thumb {
         position: relative;
-        width: 84px;
+        width: 78px;
         aspect-ratio: 16 / 9;
         border-radius: var(--m3-radius-sm);
         overflow: hidden;
@@ -4702,8 +4699,8 @@ class CameraDashboardCard extends LitElement {
         position: absolute;
         top: 0;
         bottom: 0;
-        left: 28px;
-        width: 12px;
+        left: 66px;
+        width: 18px;
         background: var(--m3-surface-highest);
         border-radius: var(--m3-radius-full);
         box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
@@ -4718,8 +4715,8 @@ class CameraDashboardCard extends LitElement {
       }
       .fs-timeline-event-block {
         position: absolute;
-        left: -6px;
-        right: -6px;
+        left: -4px;
+        right: -4px;
         border-radius: var(--m3-radius-sm);
         min-height: 4px;
         opacity: 0.95;
@@ -4728,7 +4725,7 @@ class CameraDashboardCard extends LitElement {
       }
       .fs-time-marker-tick {
         position: absolute;
-        left: 44px;
+        left: 54px;
         width: 8px;
         height: 1px;
         background: var(--m3-outline-variant);
@@ -4736,7 +4733,9 @@ class CameraDashboardCard extends LitElement {
       }
       .fs-time-marker {
         position: absolute;
-        left: 56px;
+        left: 8px;
+        width: 42px;
+        text-align: right;
         font-size: 11px;
         font-weight: 500;
         font-variant-numeric: tabular-nums;
@@ -4748,8 +4747,8 @@ class CameraDashboardCard extends LitElement {
       .fs-fixed-playhead {
         position: absolute;
         top: 50%;
-        left: 14px;
-        right: 12px;
+        left: 56px;
+        right: 10px;
         height: 2px;
         background: var(--m3-primary);
         z-index: 10;
@@ -4759,7 +4758,7 @@ class CameraDashboardCard extends LitElement {
       .fs-fixed-playhead::before {
         content: '';
         position: absolute;
-        left: 15px;
+        left: 14px;
         top: 50%;
         transform: translateY(-50%);
         width: 10px;
@@ -4787,8 +4786,8 @@ class CameraDashboardCard extends LitElement {
       .fs-rail-actions {
         display: flex;
         flex-direction: column;
-        gap: 6px;
-        padding: 8px 10px 10px;
+        gap: 4px;
+        padding: 6px 8px;
         border-top: 1px solid var(--m3-outline-variant);
         background: var(--m3-surface);
         flex-shrink: 0;
@@ -4821,13 +4820,13 @@ class CameraDashboardCard extends LitElement {
         overflow: hidden;
         flex: 1 1 auto;
         min-width: 0;
-        min-height: 32px;
+        min-height: 30px;
         box-sizing: border-box;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         gap: 4px;
-        padding: 4px 8px;
+        padding: 4px 6px;
         border-radius: var(--m3-radius-full);
         border: 1px solid var(--m3-outline-variant);
         background: var(--m3-surface-high);
@@ -4855,8 +4854,8 @@ class CameraDashboardCard extends LitElement {
         cursor: not-allowed;
       }
       .fs-action-btn.icon-only {
-        flex: 0 0 32px;
-        width: 32px;
+        flex: 0 0 30px;
+        width: 30px;
         padding: 0;
       }
       .fs-action-btn ha-icon {
