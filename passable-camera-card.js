@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.4.2";
+const CARD_VERSION = "1.5.0";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -63,6 +63,7 @@ const Icons = {
   SkipNext: html`<ha-icon icon="mdi:skip-next" style="--mdc-icon-size: 18px;"></ha-icon>`,
   AlertCircle: html`<ha-icon icon="mdi:alert-circle-outline" style="--mdc-icon-size: 14px;"></ha-icon>`,
   PlaySpeed: html`<ha-icon icon="mdi:play-speed" style="--mdc-icon-size: 16px;"></ha-icon>`,
+  SidebarRight: html`<ha-icon icon="mdi:page-layout-sidebar-right" style="--mdc-icon-size: 18px;"></ha-icon>`,
 };
 
 function formatSettingName(val) {
@@ -96,6 +97,7 @@ class CameraDashboardCard extends LitElement {
     _fsControlsVisible: { state: true },
     _isFullscreen: { state: true },
     _pseudoFullscreen: { state: true },
+    _fsHistoryRailCollapsed: { state: true },
     _ptzActive: { state: true },
 
     _historyMode: { state: true },
@@ -142,6 +144,7 @@ class CameraDashboardCard extends LitElement {
     this._fsControlsVisible = true;
     this._isFullscreen = false;
     this._pseudoFullscreen = false;
+    this._fsHistoryRailCollapsed = false;
     this._ptzActive = false;
 
     this._webrtcElement = null;
@@ -306,9 +309,11 @@ class CameraDashboardCard extends LitElement {
   }
 
   _handleFullscreenChange() {
-    this._isFullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    this._isFullscreen = !!(this.shadowRoot?.fullscreenElement || document.fullscreenElement || document.webkitFullscreenElement);
     if (this._isFullscreen) {
       this._wakeFullscreenControls();
+    } else if (!this._pseudoFullscreen) {
+      this._fsHistoryRailCollapsed = false;
     }
     this.requestUpdate();
   }
@@ -422,9 +427,10 @@ class CameraDashboardCard extends LitElement {
         : this.shadowRoot?.querySelector(".history-player");
     if (!target) return;
 
-    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    const fsEl = this.shadowRoot?.fullscreenElement || document.fullscreenElement || document.webkitFullscreenElement;
     if (fsEl || this._pseudoFullscreen) {
       this._pseudoFullscreen = false;
+      this._fsHistoryRailCollapsed = false;
       try {
         if (document.exitFullscreen) await document.exitFullscreen();
         else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
@@ -453,11 +459,12 @@ class CameraDashboardCard extends LitElement {
         : this.shadowRoot?.querySelector(".history-player");
 
     if (e.matches) {
-      if (target && !this._isFullscreen) {
+      if (target && !this._isFullscreen && !this._pseudoFullscreen) {
         try {
           if (target.requestFullscreen) await target.requestFullscreen();
           else if (target.webkitRequestFullscreen) await target.webkitRequestFullscreen();
           else if (target.webkitEnterFullscreen) target.webkitEnterFullscreen();
+          else this._pseudoFullscreen = true;
         } catch (err) {
           console.warn("Native fullscreen blocked by browser rules, applying CSS fallback", err);
           this._pseudoFullscreen = true;
@@ -466,6 +473,7 @@ class CameraDashboardCard extends LitElement {
       }
     } else {
       this._pseudoFullscreen = false;
+      this._fsHistoryRailCollapsed = false;
       try {
         if (document.fullscreenElement || document.webkitFullscreenElement) {
           if (document.exitFullscreen) await document.exitFullscreen();
@@ -552,6 +560,16 @@ class CameraDashboardCard extends LitElement {
         }
         if (!this._programmaticScroll && !this._isPointerDown && !this._isUserScrolling && !this._isSeeking) {
           this._syncTimelineScroll();
+        }
+        if (
+          changedProps.has("_isFullscreen") ||
+          changedProps.has("_pseudoFullscreen") ||
+          changedProps.has("_fsHistoryRailCollapsed") ||
+          changedProps.has("_historyMode") ||
+          enteringHistory
+        ) {
+          this._syncTimelineScroll();
+          requestAnimationFrame(() => this._syncTimelineScroll());
         }
       } else if (this._historyMode === "reviews") {
         this._destroyTimelineHls();
@@ -1892,74 +1910,115 @@ class CameraDashboardCard extends LitElement {
     const canNext = activeIdx >= 0 && activeIdx < activeList.length - 1;
 
     return html`
-      <div class="history-player camera-box ${this._pseudoFullscreen ? 'pseudo-fullscreen' : ''}">
-        ${this._historyMode === "timeline" ? html`
-          <video
-            id="history-video-timeline"
-            controls
-            muted
-            playsinline
-            class="full-stream"
-            @loadedmetadata=${(e) => {
-              e.target.playbackRate = this._playbackRate;
-            }}
-            @timeupdate=${(e) => {
-              if (this._loadedVodStart) {
-                if (!this._isSeeking && !this._isPointerDown && !this._isUserScrolling) {
-                  this._timelineCursorTime = this._loadedVodStart + e.target.currentTime;
-                  this._syncTimelineScroll();
+      <div class="history-player camera-box ${this._pseudoFullscreen ? 'pseudo-fullscreen' : ''} ${isFullscreenActive ? 'fs-active' : ''} ${this._fsHistoryRailCollapsed ? 'fs-rail-collapsed' : ''}">
+        <div class="history-video-pane">
+          ${this._historyMode === "timeline" ? html`
+            <video
+              id="history-video-timeline"
+              controls
+              controlsList="nofullscreen"
+              muted
+              playsinline
+              class="full-stream"
+              @loadedmetadata=${(e) => {
+                e.target.playbackRate = this._playbackRate;
+              }}
+              @timeupdate=${(e) => {
+                if (this._loadedVodStart) {
+                  if (!this._isSeeking && !this._isPointerDown && !this._isUserScrolling) {
+                    this._timelineCursorTime = this._loadedVodStart + e.target.currentTime;
+                    this._syncTimelineScroll();
+                  }
                 }
-              }
-            }}
-          ></video>
-        ` : (activeItem
-          ? hasClip
-            ? html`
-                <video
-                  id="history-video-event"
-                  controls
-                  playsinline
-                  poster="${posterUrl}"
-                  class="full-stream"
-                  @timeupdate=${(e) => {
-                    this._videoCurrentTime = e.target.currentTime;
-                  }}
-                  @loadedmetadata=${(e) => {
-                    this._videoDuration = e.target.duration;
-                    this._loadingVod = false;
-                    e.target.playbackRate = this._playbackRate;
-                    if (this._pendingSeek !== null && this._pendingSeek !== undefined) {
-                      e.target.currentTime = this._pendingSeek;
-                      this._pendingSeek = null;
-                    }
-                  }}
-                  @play=${() => (this._isPlaying = true)}
-                  @pause=${() => (this._isPlaying = false)}
-                ></video>
-              `
-            : html`<img src="${getMediaUrl(activeEvent.id, "snapshot.jpg")}" class="full-stream" style="object-fit: contain;" onerror="this.src='${getMediaUrl(activeEvent.id, "thumbnail.jpg")}'" />`
-          : html`<div class="offline-placeholder">${
-              isReviewsMode
-                ? ((this._reviews || []).length === 0 ? "No reviews found for this date" : "No reviews match current filter")
-                : ((this._events || []).length === 0 ? "No events found for this date" : "No events match current filter")
-            }</div>`)}
+              }}
+            ></video>
+          ` : (activeItem
+            ? hasClip
+              ? html`
+                  <video
+                    id="history-video-event"
+                    controls
+                    controlsList="nofullscreen"
+                    playsinline
+                    poster="${posterUrl}"
+                    class="full-stream"
+                    @timeupdate=${(e) => {
+                      this._videoCurrentTime = e.target.currentTime;
+                    }}
+                    @loadedmetadata=${(e) => {
+                      this._videoDuration = e.target.duration;
+                      this._loadingVod = false;
+                      e.target.playbackRate = this._playbackRate;
+                      if (this._pendingSeek !== null && this._pendingSeek !== undefined) {
+                        e.target.currentTime = this._pendingSeek;
+                        this._pendingSeek = null;
+                      }
+                    }}
+                    @play=${() => (this._isPlaying = true)}
+                    @pause=${() => (this._isPlaying = false)}
+                  ></video>
+                `
+              : html`<img src="${getMediaUrl(activeEvent.id, "snapshot.jpg")}" class="full-stream" style="object-fit: contain;" onerror="this.src='${getMediaUrl(activeEvent.id, "thumbnail.jpg")}'" />`
+            : html`<div class="offline-placeholder">${
+                isReviewsMode
+                  ? ((this._reviews || []).length === 0 ? "No reviews found for this date" : "No reviews match current filter")
+                  : ((this._events || []).length === 0 ? "No events found for this date" : "No events match current filter")
+              }</div>`)}
 
-        ${this._loadingVod ? html`
-          <div class="stream-switching-overlay">
-            <ha-circular-progress active size="small"></ha-circular-progress>
-            <span>${this._historyMode === "timeline" ? "Loading timeline..." : "Loading clip..."}</span>
-          </div>
-        ` : ''}
+          ${this._loadingVod ? html`
+            <div class="stream-switching-overlay">
+              <ha-circular-progress active size="small"></ha-circular-progress>
+              <span>${this._historyMode === "timeline" ? "Loading timeline..." : "Loading clip..."}</span>
+            </div>
+          ` : ''}
 
-        ${(this._historyMode === "timeline" || activeItem) ? html`
-          <button
-            class="overlay-icon-btn live-fs-btn"
-            title="${isFullscreenActive ? 'Exit Fullscreen' : 'Fullscreen'}"
-            @click=${(e) => this._toggleFullscreen(e)}
-          >
-            ${isFullscreenActive ? Icons.Minimize : Icons.Maximize}
-          </button>
-        ` : ''}
+          ${isFullscreenActive && this._toastMsg ? html`
+            <div class="fs-toast">
+              <ha-icon icon="mdi:check-circle" style="--mdc-icon-size: 16px;"></ha-icon>
+              <span>${this._toastMsg}</span>
+            </div>
+          ` : ''}
+
+          ${(isFullscreenActive || this._historyMode === "timeline" || activeItem) ? html`
+            <div class="history-fs-top-actions">
+              ${isFullscreenActive ? html`
+                <button
+                  class="overlay-icon-btn fs-rail-toggle-btn"
+                  title="${this._fsHistoryRailCollapsed ? 'Show history panel' : 'Hide history panel'}"
+                  aria-label="${this._fsHistoryRailCollapsed ? 'Show history panel' : 'Hide history panel'}"
+                  @click=${(e) => {
+                    e.stopPropagation();
+                    this._fsHistoryRailCollapsed = !this._fsHistoryRailCollapsed;
+                  }}
+                >
+                  ${this._fsHistoryRailCollapsed ? Icons.SidebarRight : Icons.ChevronRight}
+                </button>
+              ` : ''}
+              <button
+                class="overlay-icon-btn live-fs-btn"
+                title="${isFullscreenActive ? 'Exit Fullscreen' : 'Fullscreen'}"
+                aria-label="${isFullscreenActive ? 'Exit Fullscreen' : 'Fullscreen'}"
+                @click=${(e) => this._toggleFullscreen(e)}
+              >
+                ${isFullscreenActive ? Icons.Minimize : Icons.Maximize}
+              </button>
+            </div>
+          ` : ''}
+        </div>
+
+        ${isFullscreenActive ? this._renderFullscreenHistoryRail({
+          camName,
+          clientId,
+          getMediaUrl,
+          filteredReviews,
+          filteredEvents,
+          activeItem,
+          isReviewsMode,
+          isEventsMode,
+          isToday,
+          canPrev,
+          canNext,
+        }) : ''}
       </div>
 
       ${!this._historyMode || this._historyMode === "timeline"
@@ -2570,17 +2629,46 @@ class CameraDashboardCard extends LitElement {
     }, 1500);
   }
 
+  _onVerticalTimelineScroll(e) {
+    if (this._programmaticScroll) return;
+    this._isSeeking = true;
+    if (this._seekClearTimeout) clearTimeout(this._seekClearTimeout);
+
+    const scrollTop = e.currentTarget.scrollTop;
+    const { startOfDay } = this._getDateRange();
+    const endOfDayExact = startOfDay + 86400;
+    const cursorTime = Math.max(startOfDay, Math.min(startOfDay + 86399, endOfDayExact - scrollTop * 60));
+    this._timelineCursorTime = cursorTime;
+
+    if (this._scrollTimeout) clearTimeout(this._scrollTimeout);
+    this._scrollTimeout = setTimeout(() => {
+      this._handleTimelineSeek(cursorTime);
+    }, 300);
+
+    this._seekClearTimeout = setTimeout(() => {
+      this._isSeeking = false;
+    }, 1500);
+  }
+
   _syncTimelineScroll() {
-    const scrollArea = this.shadowRoot?.querySelector("#timeline-scroll-area");
-    if (!scrollArea) return;
     if (this._isPointerDown || this._isUserScrolling || this._isSeeking) return;
+    const hScrollArea = this.shadowRoot?.querySelector("#timeline-scroll-area");
+    const vScrollArea = this.shadowRoot?.querySelector("#fs-timeline-scroll-area");
+    if (!hScrollArea && !vScrollArea) return;
 
     const { startOfDay } = this._getDateRange();
+    const endOfDayExact = startOfDay + 86400;
     const cursorTime = this._timelineCursorTime || this._getDefaultTimelineTime(startOfDay);
-    const targetScroll = (cursorTime - startOfDay) / 60;
 
     this._programmaticScroll = true;
-    scrollArea.scrollLeft = targetScroll;
+    if (hScrollArea) {
+      const targetLeft = Math.max(0, Math.min(1440, (cursorTime - startOfDay) / 60));
+      hScrollArea.scrollLeft = targetLeft;
+    }
+    if (vScrollArea) {
+      const targetTop = Math.max(0, Math.min(1440, (endOfDayExact - cursorTime) / 60));
+      vScrollArea.scrollTop = targetTop;
+    }
 
     if (this._progScrollTimeout) clearTimeout(this._progScrollTimeout);
     this._progScrollTimeout = setTimeout(() => {
@@ -2774,6 +2862,396 @@ class CameraDashboardCard extends LitElement {
                    })}
                 </div>
             </div>
+        </div>
+      </div>
+    `;
+  }
+
+  _renderFullscreenHistoryRail({ camName, clientId, getMediaUrl, filteredReviews, filteredEvents, activeItem, isReviewsMode, isEventsMode, isToday, canPrev, canNext }) {
+    let retainEventId = null;
+    let isRetained = false;
+    if (activeItem) {
+      if (isReviewsMode) {
+        const linkedIds = Array.isArray(activeItem.data?.detections) ? activeItem.data.detections : [];
+        if (linkedIds.length > 0) {
+          retainEventId = linkedIds[0];
+          const linkedEv = (this._events || []).find((e) => e.id === retainEventId);
+          isRetained = !!linkedEv?.retain_indefinitely;
+        }
+      } else {
+        retainEventId = activeItem.id;
+        isRetained = !!activeItem.retain_indefinitely;
+      }
+    }
+
+    return html`
+      <aside
+        class="history-fs-rail"
+        aria-label="History Browser"
+        @click=${(e) => e.stopPropagation()}
+        @touchstart=${(e) => e.stopPropagation()}
+        @touchmove=${(e) => e.stopPropagation()}
+        @touchend=${(e) => e.stopPropagation()}
+        @wheel=${(e) => e.stopPropagation()}
+      >
+        <div class="fs-rail-header">
+          <div class="history-toggle-wrap fs-mode-tabs ${this._reviewsSupported ? 'three-way' : ''}" role="group" aria-label="History Mode">
+            ${this._reviewsSupported ? html`
+              <button class="history-toggle-btn ${this._historyMode === 'reviews' ? 'active' : ''}" @click=${() => (this._historyMode = 'reviews')}><ha-ripple></ha-ripple>Reviews</button>
+            ` : ''}
+            <button class="history-toggle-btn ${this._historyMode === 'events' ? 'active' : ''}" @click=${() => (this._historyMode = 'events')}><ha-ripple></ha-ripple>Events</button>
+            <button class="history-toggle-btn ${this._historyMode === 'timeline' ? 'active' : ''}" @click=${() => (this._historyMode = 'timeline')}><ha-ripple></ha-ripple>Timeline</button>
+          </div>
+
+          <div class="fs-date-row">
+            <button
+              class="fs-icon-btn"
+              title="Previous day"
+              aria-label="Previous day"
+              @click=${() => this._shiftSelectedDate(-1)}
+            >
+              <ha-ripple></ha-ripple>
+              ${Icons.ChevronLeft}
+            </button>
+            <div class="fs-date-picker-wrap">
+              <input
+                type="date"
+                class="fs-date-picker"
+                .value=${this._selectedDate}
+                max=${this._getTodayDateStr()}
+                @change=${(e) => {
+                  this._eventFilter = "all";
+                  this._zoneOnlyFilter = false;
+                  this._retainedOnlyFilter = false;
+                  this._reviewSeverityFilter = "all";
+                  this._timelineCursorTime = null;
+                  this._loadedVodStart = null;
+                  this._loadedVodEnd = null;
+                  this._selectedDate = e.target.value;
+                }}
+              />
+            </div>
+            <button
+              class="fs-icon-btn"
+              title="Next day"
+              aria-label="Next day"
+              ?disabled=${isToday}
+              @click=${() => this._shiftSelectedDate(1)}
+            >
+              <ha-ripple></ha-ripple>
+              ${Icons.ChevronRight}
+            </button>
+            <button
+              class="fs-icon-btn ${this._fetchingEvents ? 'spinning' : ''}"
+              title="Refresh history"
+              aria-label="Refresh history"
+              @click=${() => this._fetchEvents(true)}
+            >
+              <ha-ripple></ha-ripple>
+              ${Icons.RefreshCw}
+            </button>
+          </div>
+        </div>
+
+        <div class="fs-rail-body">
+          ${isReviewsMode
+            ? this._renderFullscreenReviewsList(camName, getMediaUrl, filteredReviews)
+            : isEventsMode
+              ? this._renderFullscreenEventsList(getMediaUrl, filteredEvents)
+              : this._renderVerticalTimelineScrubber()}
+        </div>
+
+        ${this._historyMode === "timeline" ? html`
+          <div class="fs-rail-actions">
+            <div class="fs-timeline-legend">
+              <span class="legend-item"><span class="legend-dot" style="background: #3b82f6;"></span>Person</span>
+              <span class="legend-item"><span class="legend-dot" style="background: #f59e0b;"></span>Vehicle</span>
+              <span class="legend-item"><span class="legend-dot" style="background: #10b981;"></span>Animal</span>
+              <span class="legend-item"><span class="legend-dot" style="background: #ef4444;"></span>Motion</span>
+              <span class="legend-item"><span class="legend-dot" style="background: color-mix(in srgb, var(--m3-primary) 35%, transparent);"></span>Rec</span>
+            </div>
+            <div class="fs-actions-row">
+              <button class="fs-action-btn" title="Rewind 10s" @click=${() => this._skipTimeline(-10)}>
+                <ha-ripple></ha-ripple>
+                <ha-icon icon="mdi:rewind-10" style="--mdc-icon-size: 16px;"></ha-icon>
+                <span>-10s</span>
+              </button>
+              <button class="fs-action-btn" title="Cycle Playback Speed" @click=${() => this._cyclePlaybackRate()}>
+                <ha-ripple></ha-ripple>
+                <span>${this._playbackRate}x</span>
+              </button>
+              <button class="fs-action-btn" title="Forward 10s" @click=${() => this._skipTimeline(10)}>
+                <ha-ripple></ha-ripple>
+                <span>+10s</span>
+                <ha-icon icon="mdi:fast-forward-10" style="--mdc-icon-size: 16px;"></ha-icon>
+              </button>
+            </div>
+          </div>
+        ` : (activeItem ? html`
+          <div class="fs-rail-actions">
+            <div class="fs-actions-row">
+              <button
+                class="fs-action-btn icon-only"
+                title="Newer clip"
+                aria-label="Newer clip"
+                ?disabled=${!canPrev}
+                @click=${() => this._stepHistoryItem(-1)}
+              >
+                <ha-ripple></ha-ripple>
+                ${Icons.SkipPrevious}
+              </button>
+              <button
+                class="fs-action-btn icon-only"
+                title="Older clip"
+                aria-label="Older clip"
+                ?disabled=${!canNext}
+                @click=${() => this._stepHistoryItem(1)}
+              >
+                <ha-ripple></ha-ripple>
+                ${Icons.SkipNext}
+              </button>
+              <button
+                class="fs-action-btn"
+                title="Cycle Playback Speed"
+                @click=${() => this._cyclePlaybackRate()}
+              >
+                <ha-ripple></ha-ripple>
+                ${Icons.PlaySpeed}
+                <span>${this._playbackRate}x</span>
+              </button>
+              ${isReviewsMode ? html`
+                <button
+                  class="fs-action-btn ${activeItem.has_been_reviewed ? 'active' : ''}"
+                  title="${activeItem.has_been_reviewed ? 'Mark Unreviewed' : 'Mark Reviewed'}"
+                  @click=${() => this._toggleReviewViewed(activeItem)}
+                >
+                  <ha-ripple></ha-ripple>
+                  ${activeItem.has_been_reviewed ? Icons.CheckCircle : Icons.CheckCircleOutline}
+                  <span>${activeItem.has_been_reviewed ? 'Reviewed' : 'Read'}</span>
+                </button>
+              ` : ''}
+              ${retainEventId ? html`
+                <button
+                  class="fs-action-btn ${isRetained ? 'active' : ''}"
+                  title="${isRetained ? 'Remove Indefinite Retention' : 'Save Clip Indefinitely'}"
+                  @click=${() => this._toggleEventRetain(retainEventId, isRetained)}
+                >
+                  <ha-ripple></ha-ripple>
+                  ${isRetained ? Icons.Bookmark : Icons.BookmarkOutline}
+                  <span>${isRetained ? 'Saved' : 'Save'}</span>
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        ` : '')}
+      </aside>
+    `;
+  }
+
+  _renderFullscreenReviewsList(camName, getMediaUrl, reviewsToRender = this._reviews) {
+    const emptySvg = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='56'><rect width='100' height='56' fill='rgba(128,128,128,0.2)'/></svg>";
+    return html`
+      <div class="fs-clip-list" style="touch-action: pan-y;"
+           @pointerdown=${(e) => e.stopPropagation()}
+           @wheel=${(e) => e.stopPropagation()}
+           @touchstart=${(e) => e.stopPropagation()}
+           @touchmove=${(e) => e.stopPropagation()}
+           @touchend=${(e) => e.stopPropagation()}
+      >
+        ${(!reviewsToRender || reviewsToRender.length === 0)
+          ? html`<div class="fs-empty-state">${(this._reviews || []).length === 0 ? "No reviews recorded for this date." : "No reviews match current filter."}</div>`
+          : ""}
+        ${(reviewsToRender || []).map((rev) => {
+          const d = new Date(rev.start_time * 1000);
+          const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+          const primaryObj = Array.isArray(rev.data?.objects) && rev.data.objects.length > 0 ? rev.data.objects[0] : "motion";
+          const icon = primaryObj === 'person' ? Icons.User : primaryObj === 'car' ? Icons.Car : primaryObj === 'dog' ? Icons.Dog : Icons.Activity;
+          const isActive = this._selectedReview?.id === rev.id;
+          const isHovered = this._hoveredTileId === rev.id;
+          const durationBadge = rev.end_time ? this._formatDuration(rev.end_time - rev.start_time) : "Live";
+          const zoneBadge = Array.isArray(rev.data?.zones) && rev.data.zones.length > 0 ? formatSettingName(rev.data.zones[0]) : "";
+          const aiTitle = rev.data?.metadata?.title;
+          const caption = aiTitle || zoneBadge || formatSettingName(primaryObj);
+          const staticThumb = getMediaUrl(rev.id, `${camName}/review_thumbnail.webp`);
+          const thumbSrc = (isActive || isHovered) ? getMediaUrl(rev.id, "review_preview.gif") : staticThumb;
+
+          return html`
+            <button
+              type="button"
+              class="fs-clip-item ${isActive ? 'active' : ''} ${!rev.has_been_reviewed ? 'unreviewed' : ''}"
+              @pointerenter=${() => { this._hoveredTileId = rev.id; }}
+              @pointerleave=${() => { if (this._hoveredTileId === rev.id) this._hoveredTileId = null; }}
+              @click=${() => {
+                this._selectedReview = rev;
+                this._timelineCursorTime = null;
+              }}
+            >
+              <ha-ripple></ha-ripple>
+              <div class="fs-clip-thumb">
+                <img src="${thumbSrc}" @error=${(e) => { if (e.target.src !== staticThumb && !e.target.dataset.fb) { e.target.dataset.fb = "1"; e.target.src = staticThumb; } else { e.target.src = emptySvg; } }}/>
+                <div class="timeline-duration-badge">${durationBadge}</div>
+                ${!rev.has_been_reviewed ? html`<div class="tile-reviewed-dot" title="Unreviewed"></div>` : ''}
+                <div class="timeline-badge">${icon}</div>
+              </div>
+              <div class="fs-clip-info">
+                <div class="fs-clip-time-row">
+                  <span class="fs-clip-time">${timeStr}</span>
+                  <span class="severity-pill ${rev.severity === 'alert' ? 'alert' : 'detection'}">${rev.severity === 'alert' ? 'Alert' : 'Det'}</span>
+                </div>
+                <div class="fs-clip-caption" title="${caption}">${caption}</div>
+              </div>
+            </button>
+          `;
+        })}
+      </div>
+    `;
+  }
+
+  _renderFullscreenEventsList(getMediaUrl, eventsToRender = this._events) {
+    const emptySvg = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='56'><rect width='100' height='56' fill='rgba(128,128,128,0.2)'/></svg>";
+    return html`
+      <div class="fs-clip-list" style="touch-action: pan-y;"
+           @pointerdown=${(e) => e.stopPropagation()}
+           @wheel=${(e) => e.stopPropagation()}
+           @touchstart=${(e) => e.stopPropagation()}
+           @touchmove=${(e) => e.stopPropagation()}
+           @touchend=${(e) => e.stopPropagation()}
+      >
+        ${(!eventsToRender || eventsToRender.length === 0)
+          ? html`<div class="fs-empty-state">${(this._events || []).length === 0 ? "No events recorded for this date." : "No events match current filter."}</div>`
+          : ""}
+        ${(eventsToRender || []).map((ev) => {
+          const d = new Date(ev.start_time * 1000);
+          const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+          const icon = ev.label === 'person' ? Icons.User : ev.label === 'car' ? Icons.Car : ev.label === 'dog' ? Icons.Dog : Icons.Activity;
+          const isActive = this._selectedEvent?.id === ev.id;
+          const isHovered = this._hoveredTileId === ev.id;
+          const durationBadge = ev.end_time ? this._formatDuration(ev.end_time - ev.start_time) : "Live";
+          const rawSub = Array.isArray(ev.sub_label) ? ev.sub_label[0] : ev.sub_label;
+          const zoneBadge = Array.isArray(ev.zones) && ev.zones.length > 0 ? formatSettingName(ev.zones[0]) : "";
+          const caption = rawSub ? String(rawSub) : (zoneBadge || formatSettingName(ev.label));
+          const staticThumb = getMediaUrl(ev.id, "thumbnail.jpg");
+          const thumbSrc = (isActive || isHovered) ? getMediaUrl(ev.id, "event_preview.gif") : staticThumb;
+
+          return html`
+            <button
+              type="button"
+              class="fs-clip-item ${isActive ? 'active' : ''}"
+              @pointerenter=${() => { this._hoveredTileId = ev.id; }}
+              @pointerleave=${() => { if (this._hoveredTileId === ev.id) this._hoveredTileId = null; }}
+              @click=${() => {
+                this._selectedEvent = ev;
+                this._timelineCursorTime = null;
+              }}
+            >
+              <ha-ripple></ha-ripple>
+              <div class="fs-clip-thumb">
+                <img src="${thumbSrc}" @error=${(e) => { if (e.target.src !== staticThumb && !e.target.dataset.fb) { e.target.dataset.fb = "1"; e.target.src = staticThumb; } else { e.target.src = emptySvg; } }}/>
+                <div class="timeline-duration-badge">${durationBadge}</div>
+                ${ev.retain_indefinitely ? html`<div class="tile-status-badge" title="Saved indefinitely">${Icons.Bookmark}</div>` : ''}
+                <div class="timeline-badge">${icon}</div>
+              </div>
+              <div class="fs-clip-info">
+                <div class="fs-clip-time-row">
+                  <span class="fs-clip-time">${timeStr}</span>
+                </div>
+                <div class="fs-clip-caption" title="${caption}">${caption}</div>
+              </div>
+            </button>
+          `;
+        })}
+      </div>
+    `;
+  }
+
+  _renderVerticalTimelineScrubber() {
+    if (!this._events && !this._reviews) return html``;
+
+    const { startOfDay } = this._getDateRange();
+    const endOfDayExact = startOfDay + 86400;
+    const fallbackTime = this._getDefaultTimelineTime(startOfDay);
+    const activeItem = this._selectedReview || this._selectedEvent;
+    const displayCursorTime = this._timelineCursorTime || (activeItem ? activeItem.start_time : fallbackTime);
+
+    return html`
+      <div class="fs-timeline-viewport">
+        <div class="fs-fixed-playhead">
+          <div class="fs-playhead-tooltip">${new Date(displayCursorTime * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>
+        </div>
+        <div
+          class="fs-timeline-scroll-area"
+          id="fs-timeline-scroll-area"
+          style="touch-action: pan-y;"
+          @scroll=${this._onVerticalTimelineScroll}
+          @pointerdown=${(e) => {
+            e.stopPropagation();
+            this._isPointerDown = true;
+            this._dragStartY = e.clientY;
+            this._dragStartScrollY = e.currentTarget.scrollTop;
+            if (e.pointerType === 'mouse') e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          @pointermove=${(e) => {
+            e.stopPropagation();
+            if (this._isPointerDown && e.pointerType === 'mouse') {
+              e.currentTarget.scrollTop = this._dragStartScrollY - (e.clientY - this._dragStartY);
+            }
+          }}
+          @pointerup=${(e) => {
+            e.stopPropagation();
+            this._isPointerDown = false;
+            if (e.pointerType === 'mouse') e.currentTarget.releasePointerCapture(e.pointerId);
+          }}
+          @pointercancel=${(e) => {
+            e.stopPropagation();
+            this._isPointerDown = false;
+          }}
+          @wheel=${(e) => {
+            e.stopPropagation();
+            this._isUserScrolling = true;
+            clearTimeout(this._wheelTimeout);
+            this._wheelTimeout = setTimeout(() => (this._isUserScrolling = false), 200);
+          }}
+          @touchstart=${(e) => {
+            e.stopPropagation();
+            this._isUserScrolling = true;
+          }}
+          @touchmove=${(e) => {
+            e.stopPropagation();
+          }}
+          @touchend=${(e) => {
+            e.stopPropagation();
+            setTimeout(() => (this._isUserScrolling = false), 500);
+          }}
+        >
+          <div class="fs-timeline-spacer"></div>
+          <div class="fs-timeline-track">
+            <div class="fs-timeline-bar">
+              ${(this._dayRecordings || []).map((span) => {
+                const top = Math.max(0, Math.min(100, ((endOfDayExact - span.end) / 86400) * 100));
+                const bottomPct = Math.max(top, Math.min(100, ((endOfDayExact - span.start) / 86400) * 100));
+                const height = Math.max(0.1, bottomPct - top);
+                return html`<div class="fs-timeline-coverage-block" style="top: ${top}%; height: ${height}%;"></div>`;
+              })}
+              ${(this._events || []).map((ev) => {
+                const evEnd = ev.end_time || ev.start_time + 10;
+                const top = Math.max(0, Math.min(100, ((endOfDayExact - evEnd) / 86400) * 100));
+                const bottomPct = Math.max(top, Math.min(100, ((endOfDayExact - ev.start_time) / 86400) * 100));
+                const height = Math.max(0.2, bottomPct - top);
+                const color = ev.label === 'person' ? '#3b82f6' : ev.label === 'car' ? '#f59e0b' : ev.label === 'dog' ? '#10b981' : '#ef4444';
+                return html`<div class="fs-timeline-event-block" style="top: ${top}%; height: ${height}%; background: ${color};"></div>`;
+              })}
+            </div>
+            ${Array.from({ length: 25 }).map((_, i) => {
+              const topPct = ((24 - i) / 24) * 100;
+              return html`
+                <div class="fs-time-marker-tick" style="top: ${topPct}%"></div>
+                <div class="fs-time-marker" style="top: ${topPct}%">
+                  ${i === 0 || i === 24 ? '12am' : i === 12 ? '12pm' : i > 12 ? `${i - 12}pm` : `${i}am`}
+                </div>
+              `;
+            })}
+          </div>
+          <div class="fs-timeline-spacer"></div>
         </div>
       </div>
     `;
@@ -3137,7 +3615,10 @@ class CameraDashboardCard extends LitElement {
       input:focus-visible,
       .compact-view:focus-visible,
       .timeline-node:focus-visible,
-      .diag-row:focus-visible {
+      .diag-row:focus-visible,
+      .fs-clip-item:focus-visible,
+      .fs-icon-btn:focus-visible,
+      .fs-action-btn:focus-visible {
         outline: var(--m3-focus-ring);
         outline-offset: 2px;
       }
@@ -3899,6 +4380,510 @@ class CameraDashboardCard extends LitElement {
         margin-bottom: 0;
       }
 
+      .history-video-pane {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        flex: 1 1 0;
+        min-width: 0;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        background: #000;
+      }
+
+      .history-fs-top-actions {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        z-index: 6;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        pointer-events: none;
+      }
+      .history-fs-top-actions .overlay-icon-btn {
+        position: static;
+        pointer-events: auto;
+      }
+
+      .fs-toast {
+        position: absolute;
+        bottom: 56px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 9;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 14px;
+        border-radius: var(--m3-radius-sm);
+        background: var(--md-sys-color-inverse-surface, var(--m3-on-surface));
+        color: var(--md-sys-color-inverse-on-surface, var(--m3-surface));
+        font-size: 12px;
+        font-weight: 600;
+        box-shadow: var(--md-sys-elevation-level2, 0 4px 12px rgba(0, 0, 0, 0.35));
+        pointer-events: none;
+        white-space: nowrap;
+      }
+
+      .history-player:fullscreen,
+      .history-player:-webkit-full-screen,
+      .history-player.pseudo-fullscreen {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: stretch !important;
+        justify-content: flex-start !important;
+        height: 100vh !important;
+        height: 100dvh !important;
+        overflow: hidden !important;
+      }
+
+      .history-player:fullscreen .history-video-pane,
+      .history-player:-webkit-full-screen .history-video-pane,
+      .history-player.pseudo-fullscreen .history-video-pane {
+        padding-left: env(safe-area-inset-left, 0px);
+      }
+
+      .history-fs-rail {
+        width: clamp(230px, 32vw, 340px);
+        flex: 0 0 auto;
+        height: 100%;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        background: var(--m3-surface-low);
+        color: var(--m3-on-surface);
+        border-left: 1px solid var(--m3-outline-variant);
+        padding-right: env(safe-area-inset-right, 0px);
+        overflow: hidden;
+        z-index: 8;
+      }
+
+      .history-player.fs-rail-collapsed .history-fs-rail {
+        display: none;
+      }
+
+      .fs-rail-header {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px 10px 8px;
+        border-bottom: 1px solid var(--m3-outline-variant);
+        background: var(--m3-surface);
+        flex-shrink: 0;
+      }
+
+      .fs-mode-tabs {
+        flex: 0 0 auto;
+        width: 100%;
+        max-width: none;
+      }
+      .fs-mode-tabs.three-way {
+        flex: 0 0 auto;
+        width: 100%;
+        max-width: none;
+      }
+      .fs-mode-tabs .history-toggle-btn {
+        min-height: 32px;
+        height: 32px;
+        padding: 4px 6px;
+        font-size: 12px;
+      }
+
+      .fs-date-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+      .fs-icon-btn {
+        position: relative;
+        overflow: hidden;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        flex-shrink: 0;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
+        cursor: pointer;
+        padding: 0;
+        transition: background var(--m3-effects-fast), color var(--m3-effects-fast), transform var(--m3-spatial-fast);
+      }
+      .fs-icon-btn:hover:not(:disabled) {
+        background: var(--m3-surface-highest);
+        color: var(--m3-on-surface);
+      }
+      .fs-icon-btn:active:not(:disabled) {
+        transform: scale(0.92);
+      }
+      .fs-icon-btn:disabled {
+        opacity: 0.38;
+        cursor: not-allowed;
+      }
+      .fs-icon-btn.spinning ha-icon,
+      .fs-icon-btn.spinning svg {
+        animation: spin 0.9s linear infinite;
+      }
+      .fs-date-picker-wrap {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        border: 1px solid var(--md-sys-color-outline, var(--m3-outline));
+        border-radius: 4px;
+        padding: 0 8px;
+        height: 32px;
+        box-sizing: border-box;
+        background: transparent;
+      }
+      .fs-date-picker {
+        width: 100%;
+        min-width: 0;
+        background: transparent;
+        border: none;
+        color: var(--m3-on-surface);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        outline: none;
+        cursor: pointer;
+      }
+
+      .fs-rail-body {
+        flex: 1 1 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        position: relative;
+      }
+
+      .fs-clip-list {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        scrollbar-width: thin;
+      }
+      .fs-empty-state {
+        padding: 20px 12px;
+        text-align: center;
+        color: var(--m3-on-surface-variant);
+        font-size: 12px;
+      }
+      .fs-clip-item {
+        position: relative;
+        overflow: hidden;
+        width: 100%;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px;
+        border-radius: var(--m3-radius-md);
+        border: 1px solid transparent;
+        background: var(--m3-surface);
+        color: var(--m3-on-surface);
+        text-align: left;
+        cursor: pointer;
+        flex-shrink: 0;
+        font-family: inherit;
+        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast), transform var(--m3-spatial-fast);
+      }
+      .fs-clip-item:hover {
+        background: var(--m3-surface-high);
+      }
+      .fs-clip-item:active {
+        transform: scale(0.98);
+      }
+      .fs-clip-item.active {
+        background: var(--m3-secondary-container);
+        color: var(--m3-on-secondary-container);
+        border-color: color-mix(in srgb, var(--m3-primary) 55%, transparent);
+      }
+      .fs-clip-item.unreviewed .fs-clip-time {
+        color: var(--m3-primary);
+        font-weight: 700;
+      }
+      .fs-clip-item.active.unreviewed .fs-clip-time {
+        color: var(--m3-on-secondary-container);
+      }
+      .fs-clip-thumb {
+        position: relative;
+        width: 84px;
+        aspect-ratio: 16 / 9;
+        border-radius: var(--m3-radius-sm);
+        overflow: hidden;
+        flex-shrink: 0;
+        background: var(--m3-surface-highest);
+      }
+      .fs-clip-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .fs-clip-info {
+        flex: 1 1 0;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .fs-clip-time-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+      .fs-clip-time {
+        font-size: 12px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--m3-on-surface);
+      }
+      .fs-clip-caption {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--m3-on-surface-variant);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .fs-clip-item.active .fs-clip-caption {
+        color: var(--m3-on-secondary-container);
+      }
+
+      /* Vertical Newest-First Timeline Scrubber in Fullscreen */
+      .fs-timeline-viewport {
+        position: relative;
+        flex: 1 1 0;
+        min-height: 0;
+        width: 100%;
+        overflow: hidden;
+      }
+      .fs-timeline-scroll-area {
+        position: absolute;
+        inset: 0;
+        overflow-y: auto;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+        overscroll-behavior: contain;
+        cursor: grab;
+      }
+      .fs-timeline-scroll-area::-webkit-scrollbar {
+        display: none;
+      }
+      .fs-timeline-scroll-area:active {
+        cursor: grabbing;
+      }
+      .fs-timeline-spacer {
+        height: 50%;
+        width: 100%;
+      }
+      .fs-timeline-track {
+        position: relative;
+        height: 1440px;
+        width: 100%;
+      }
+      .fs-timeline-bar {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 28px;
+        width: 12px;
+        background: var(--m3-surface-highest);
+        border-radius: var(--m3-radius-full);
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+      }
+      .fs-timeline-coverage-block {
+        position: absolute;
+        left: 0;
+        right: 0;
+        background: color-mix(in srgb, var(--m3-primary) 35%, transparent);
+        border-radius: var(--m3-radius-full);
+        pointer-events: none;
+      }
+      .fs-timeline-event-block {
+        position: absolute;
+        left: -6px;
+        right: -6px;
+        border-radius: var(--m3-radius-sm);
+        min-height: 4px;
+        opacity: 0.95;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+        pointer-events: none;
+      }
+      .fs-time-marker-tick {
+        position: absolute;
+        left: 44px;
+        width: 8px;
+        height: 1px;
+        background: var(--m3-outline-variant);
+        pointer-events: none;
+      }
+      .fs-time-marker {
+        position: absolute;
+        left: 56px;
+        font-size: 11px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        color: var(--m3-on-surface-variant);
+        transform: translateY(-50%);
+        white-space: nowrap;
+        pointer-events: none;
+      }
+      .fs-fixed-playhead {
+        position: absolute;
+        top: 50%;
+        left: 14px;
+        right: 12px;
+        height: 2px;
+        background: var(--m3-primary);
+        z-index: 10;
+        pointer-events: none;
+        transform: translateY(-50%);
+      }
+      .fs-fixed-playhead::before {
+        content: '';
+        position: absolute;
+        left: 15px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 10px;
+        height: 10px;
+        background: var(--m3-primary);
+        border-radius: var(--m3-radius-full);
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--m3-primary) 22%, transparent);
+      }
+      .fs-playhead-tooltip {
+        position: absolute;
+        right: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        background: var(--m3-primary);
+        color: var(--m3-on-primary);
+        font-size: 11px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        padding: 3px 8px;
+        border-radius: var(--m3-radius-sm);
+        white-space: nowrap;
+        box-shadow: var(--md-sys-elevation-level1, 0 2px 6px rgba(0, 0, 0, 0.2));
+      }
+
+      .fs-rail-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 8px 10px 10px;
+        border-top: 1px solid var(--m3-outline-variant);
+        background: var(--m3-surface);
+        flex-shrink: 0;
+      }
+      .fs-timeline-legend {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+        flex-wrap: wrap;
+        font-size: 10px;
+      }
+      .fs-timeline-legend .legend-item {
+        font-size: 10px;
+        gap: 4px;
+      }
+      .fs-timeline-legend .legend-dot {
+        width: 8px;
+        height: 8px;
+      }
+      .fs-actions-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .fs-action-btn {
+        position: relative;
+        overflow: hidden;
+        flex: 1 1 auto;
+        min-width: 0;
+        min-height: 32px;
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        padding: 4px 8px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid var(--m3-outline-variant);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface);
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background var(--m3-effects-fast), transform var(--m3-spatial-fast);
+      }
+      .fs-action-btn:hover:not(:disabled) {
+        background: var(--m3-surface-highest);
+      }
+      .fs-action-btn:active:not(:disabled) {
+        transform: scale(0.95);
+      }
+      .fs-action-btn.active {
+        background: var(--m3-secondary-container);
+        color: var(--m3-on-secondary-container);
+        border-color: color-mix(in srgb, var(--m3-primary) 45%, transparent);
+      }
+      .fs-action-btn:disabled {
+        opacity: 0.38;
+        cursor: not-allowed;
+      }
+      .fs-action-btn.icon-only {
+        flex: 0 0 32px;
+        width: 32px;
+        padding: 0;
+      }
+      .fs-action-btn ha-icon {
+        --mdc-icon-size: 14px;
+      }
+
+      @media (orientation: portrait) and (max-width: 600px) {
+        .history-player:fullscreen,
+        .history-player:-webkit-full-screen,
+        .history-player.pseudo-fullscreen {
+          flex-direction: column !important;
+        }
+        .history-player:fullscreen .history-video-pane,
+        .history-player:-webkit-full-screen .history-video-pane,
+        .history-player.pseudo-fullscreen .history-video-pane {
+          padding-left: 0;
+        }
+        .history-fs-rail {
+          width: 100%;
+          height: 45%;
+          border-left: none;
+          border-top: 1px solid var(--m3-outline-variant);
+          padding-right: 0;
+          padding-bottom: env(safe-area-inset-bottom, 0px);
+        }
+      }
+
       .history-toggle-wrap {
         display: flex;
         flex: 1 1 170px;
@@ -4034,6 +5019,8 @@ class CameraDashboardCard extends LitElement {
         border-radius: var(--m3-radius-lg);
         flex-wrap: wrap;
         width: 100%;
+        min-width: 0;
+        max-width: 100%;
         box-sizing: border-box;
       }
       .event-meta-info {
@@ -4069,7 +5056,9 @@ class CameraDashboardCard extends LitElement {
         display: flex;
         align-items: center;
         gap: 8px;
-        flex-shrink: 0;
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 100%;
         flex-wrap: wrap;
       }
       .meta-action-btn {
@@ -4087,6 +5076,9 @@ class CameraDashboardCard extends LitElement {
         color: var(--m3-on-surface);
         font-size: 12px;
         font-weight: 600;
+        white-space: nowrap;
+        flex-shrink: 0;
+        max-width: 100%;
         text-decoration: none;
         cursor: pointer;
         transition: background var(--m3-effects-fast), border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);

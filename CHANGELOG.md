@@ -5,6 +5,15 @@ All notable changes to **Passable Camera Card** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-18
+
+### Added
+- **Fullscreen / Landscape Split-Screen History Browser**: Entering fullscreen on the History tab (via landscape phone rotation or the fullscreen button) now displays a collapsible right-side rail alongside the video player with `Reviews` / `Events` / `Timeline` mode tabs, date navigation + refresh, vertical scrollable review/event clip lists, quick playback actions (`Newer` / `Older`, speed, `Mark Read`, `Save`, `-10s` / `+10s`), and a vertical newest-first (`11:59pm` top → `12am` bottom) 24-hour Timeline scrubber.
+
+### Fixed
+- **History Action Bar Overflow on Mobile**: Replaced `flex-shrink: 0` on `.event-meta-actions` with `flex: 0 1 auto; min-width: 0; max-width: 100%;` and added `white-space: nowrap; flex-shrink: 0;` to `.meta-action-btn` so the `Timeline` and `Clip` buttons wrap cleanly onto a second row instead of overflowing off-screen.
+- **Landscape Orientation Pseudo-Fullscreen Fallback**: Added missing `else this._pseudoFullscreen = true;` fallback in `_handleOrientationChange` and prevented re-triggering when already in pseudo-fullscreen.
+
 ## [1.4.2] - 2026-12-17
 
 ### Fixed
