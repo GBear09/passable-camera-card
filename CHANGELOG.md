@@ -5,6 +5,16 @@ All notable changes to **Passable Camera Card** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-26
+
+### Added
+- **Instant Dual-Stream Popup Lens Switching**: The Live popup now keeps a warm muted standby `<webrtc-camera>` slot for the opposite SD lens (`wide` / `zoom`) when two-way audio and 4K are inactive, turning Wide ↔ Zoom toggles into an instant opacity swap with zero black flash or WebRTC renegotiation.
+- **Compact Dashboard Card WebRTC Upgrade**: When `frigate_camera_entity` is configured and `<webrtc-camera>` is loaded, the compact dashboard card now streams muted `video`-only WebRTC directly from `go2rtc` (`*_sub` / `*_sub_2`) instead of Home Assistant's slower Reolink FLV/HLS `<ha-camera-stream>` path, with seamless handoff on lens toggle.
+
+### Fixed
+- **Two-Way Audio Backchannel Isolation**: Entering two-way audio (`_micEnabled`) immediately cancels standby pre-warming and tears down all other WebRTC slots so `*_talk` gets exclusive access to the camera's single ONVIF backchannel slot; leaving two-way audio tears down `*_talk` immediately. The lens toggle button is disabled while the mic is live.
+- **Video-Ready Detection (`MutationObserver`)**: Replaced the fixed 100ms/400ms/1000ms listener retry timers with a recursive `<video>` lookup plus `MutationObserver` and bounded polling, so switching overlays clear as soon as the first frame plays instead of getting stuck for the 6-second fallback timeout.
+
 ## [1.5.1] - 2026-12-18
 
 ### Fixed

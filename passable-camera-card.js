@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.5.1";
+const CARD_VERSION = "1.6.0";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -147,8 +147,11 @@ class CameraDashboardCard extends LitElement {
     this._fsHistoryRailCollapsed = false;
     this._ptzActive = false;
 
-    this._webrtcElement = null;
-    this._webrtcConfig = null;
+    this._webrtcSlots = {};
+    this._activeWebrtcSlot = null;
+    this._desiredWebrtcSlot = null;
+    this._prewarmTimer = null;
+    this._webrtcDefinedListener = false;
     this._cachedVideo = null;
     this._capturedPointerId = undefined;
     this._capturedTarget = null;
@@ -191,7 +194,6 @@ class CameraDashboardCard extends LitElement {
 
     this._toastTimer = null;
     this._safeActionTimers = {};
-    this._attachVideoTimers = [];
     this._sliderClearTimers = {};
     this._fetchTimeout = null;
     this._seekClearTimeout = null;
@@ -226,6 +228,12 @@ class CameraDashboardCard extends LitElement {
     document.addEventListener("fullscreenchange", this._handleFullscreenChange);
     document.addEventListener("webkitfullscreenchange", this._handleFullscreenChange);
     window.addEventListener("keydown", this._onKeyDown);
+    if (!customElements.get("webrtc-camera") && !this._webrtcDefinedListener) {
+      this._webrtcDefinedListener = true;
+      customElements.whenDefined("webrtc-camera").then(() => {
+        if (this.isConnected) this.requestUpdate();
+      });
+    }
   }
 
   disconnectedCallback() {
@@ -237,7 +245,6 @@ class CameraDashboardCard extends LitElement {
     if (this._toastTimer) clearTimeout(this._toastTimer);
     Object.values(this._safeActionTimers).forEach((t) => clearTimeout(t));
     this._safeActionTimers = {};
-    this._clearAttachVideoTimers();
     Object.values(this._sliderClearTimers).forEach((t) => clearTimeout(t));
     this._sliderClearTimers = {};
 
@@ -245,6 +252,7 @@ class CameraDashboardCard extends LitElement {
     if (this._seekClearTimeout) clearTimeout(this._seekClearTimeout);
     if (this._fsTimer) clearTimeout(this._fsTimer);
     if (this._switchLensTimer) clearTimeout(this._switchLensTimer);
+    if (this._prewarmTimer) clearTimeout(this._prewarmTimer);
     if (this._scrollTimeout) clearTimeout(this._scrollTimeout);
     if (this._progScrollTimeout) clearTimeout(this._progScrollTimeout);
     if (this._wheelTimeout) clearTimeout(this._wheelTimeout);
@@ -258,31 +266,67 @@ class CameraDashboardCard extends LitElement {
     window.removeEventListener("keydown", this._onKeyDown);
   }
 
-  _clearAttachVideoTimers() {
-    if (this._attachVideoTimers.length) {
-      this._attachVideoTimers.forEach((t) => clearTimeout(t));
-      this._attachVideoTimers = [];
-    }
-  }
-
-  _disconnectWebrtc() {
-    this._clearAttachVideoTimers();
-    if (this._unmuteTimer) {
-      clearTimeout(this._unmuteTimer);
-      this._unmuteTimer = null;
-    }
-    if (this._webrtcElement) {
+  _destroyWebrtcSlot(slotKey) {
+    const slot = this._webrtcSlots[slotKey];
+    if (!slot) return;
+    if (slot.observer) {
       try {
-        if (typeof this._webrtcElement.ondisconnect === "function") {
-          this._webrtcElement.ondisconnect();
+        slot.observer.disconnect();
+      } catch (e) {}
+      slot.observer = null;
+    }
+    if (slot.pollTimer) {
+      clearInterval(slot.pollTimer);
+      slot.pollTimer = null;
+    }
+    if (slot.video) {
+      if (slot.onPlaying) {
+        slot.video.removeEventListener("playing", slot.onPlaying);
+        slot.video.removeEventListener("loadeddata", slot.onPlaying);
+      }
+      if (slot.onVolume) {
+        slot.video.removeEventListener("volumechange", slot.onVolume);
+      }
+      slot.video = null;
+    }
+    if (slot.elem) {
+      try {
+        if (typeof slot.elem.ondisconnect === "function") {
+          slot.elem.ondisconnect();
         }
       } catch (e) {
         console.warn("[Camera Card] Error disconnecting WebRTC stream:", e);
       }
-      this._webrtcElement = null;
-      this._webrtcConfig = null;
+      try {
+        slot.elem.remove();
+      } catch (e) {}
+      slot.elem = null;
+    }
+    delete this._webrtcSlots[slotKey];
+    if (this._activeWebrtcSlot === slotKey) {
+      this._activeWebrtcSlot = null;
       this._cachedVideo = null;
     }
+  }
+
+  _disconnectWebrtc() {
+    if (this._prewarmTimer) {
+      clearTimeout(this._prewarmTimer);
+      this._prewarmTimer = null;
+    }
+    if (this._unmuteTimer) {
+      clearTimeout(this._unmuteTimer);
+      this._unmuteTimer = null;
+    }
+    if (this._switchLensTimer) {
+      clearTimeout(this._switchLensTimer);
+      this._switchLensTimer = null;
+    }
+    this._switchingLens = false;
+    Object.keys(this._webrtcSlots).forEach((k) => this._destroyWebrtcSlot(k));
+    this._activeWebrtcSlot = null;
+    this._desiredWebrtcSlot = null;
+    this._cachedVideo = null;
   }
 
   _destroyTimelineHls() {
@@ -332,25 +376,29 @@ class CameraDashboardCard extends LitElement {
     }
   }
 
+  _findVideoInElement(root) {
+    if (!root) return null;
+    if (root.tagName === "VIDEO") return root;
+    if (root.video && root.video.tagName === "VIDEO") return root.video;
+    if (root.shadowRoot) {
+      const res = this._findVideoInElement(root.shadowRoot);
+      if (res) return res;
+    }
+    if (root.children) {
+      for (let i = 0; i < root.children.length; i++) {
+        const res = this._findVideoInElement(root.children[i]);
+        if (res) return res;
+      }
+    }
+    return null;
+  }
+
   _findVideoElement() {
-    if (!this._webrtcElement) return null;
-    if (!this._cachedVideo || !this._cachedVideo.isConnected) {
-      const findVideo = (root) => {
-        if (!root) return null;
-        if (root.tagName === "VIDEO") return root;
-        if (root.shadowRoot) {
-          const res = findVideo(root.shadowRoot);
-          if (res) return res;
-        }
-        if (root.children) {
-          for (let i = 0; i < root.children.length; i++) {
-            const res = findVideo(root.children[i]);
-            if (res) return res;
-          }
-        }
-        return null;
-      };
-      this._cachedVideo = findVideo(this._webrtcElement);
+    const slotKey = this._activeWebrtcSlot || this._desiredWebrtcSlot;
+    const slot = slotKey ? this._webrtcSlots[slotKey] : null;
+    if (!slot || !slot.elem) return null;
+    if (!this._cachedVideo || !this._cachedVideo.isConnected || !slot.elem.contains(this._cachedVideo) && slot.video !== this._cachedVideo) {
+      this._cachedVideo = slot.video || this._findVideoInElement(slot.elem);
     }
     return this._cachedVideo;
   }
@@ -505,32 +553,62 @@ class CameraDashboardCard extends LitElement {
 
     const camState = this._getActiveCameraState();
     const enteringLive = changedProps.has("_activeTab") && this._activeTab === "live";
+    const isCompactWebrtc = !this.config.is_popup && this._shouldUseCompactWebrtc();
 
-    if (camState && this.config.is_popup && this._activeTab === "live") {
-      const needsWebrtcInit =
-        !this._webrtcElement ||
+    if (camState && camState.state !== "unavailable" && this.config.is_popup && this._activeTab === "live") {
+      const wrapper = this.shadowRoot?.getElementById("webrtc-wrapper-live");
+      const activeSlot = this._activeWebrtcSlot ? this._webrtcSlots[this._activeWebrtcSlot] : null;
+      const needsWebrtcSync =
+        !Object.keys(this._webrtcSlots).length ||
         enteringLive ||
         changedProps.has("_activeLens") ||
         changedProps.has("_streamQuality") ||
         changedProps.has("_micEnabled") ||
-        changedProps.has("config");
+        changedProps.has("config") ||
+        (wrapper && activeSlot?.elem && !wrapper.contains(activeSlot.elem));
 
-      const wrapper = this.shadowRoot?.getElementById("webrtc-wrapper-live");
-      if (needsWebrtcInit && wrapper) {
-        this._initWebrtc(camState, wrapper, changedProps.has("_micEnabled"));
-        if (this._unmuteTimer) clearTimeout(this._unmuteTimer);
-        this._unmuteTimer = setTimeout(() => this._forceUnmute(), 500);
-      } else if (this._webrtcElement) {
-        if (wrapper && !wrapper.contains(this._webrtcElement)) {
-          wrapper.replaceChildren(this._webrtcElement);
-        }
-        if (customElements.get("webrtc-camera")) {
-          this._webrtcElement.hass = this.hass;
-        }
+      if (needsWebrtcSync && wrapper) {
+        this._syncWebrtc(camState, wrapper, {
+          forceRemount: changedProps.has("_micEnabled"),
+          isCompact: false,
+        });
+      } else if (wrapper) {
+        Object.values(this._webrtcSlots).forEach((slot) => {
+          if (slot.elem) {
+            if (!wrapper.contains(slot.elem)) wrapper.appendChild(slot.elem);
+            slot.elem.hass = this.hass;
+          }
+        });
       }
-    } else if (this.config.is_popup && this._activeTab !== "live") {
-      if (this._micEnabled) this._micEnabled = false;
-      if (this._webrtcElement) this._disconnectWebrtc();
+    } else if (camState && camState.state !== "unavailable" && isCompactWebrtc) {
+      const wrapper = this.shadowRoot?.getElementById("webrtc-wrapper-compact");
+      const activeSlot = this._activeWebrtcSlot ? this._webrtcSlots[this._activeWebrtcSlot] : null;
+      const needsWebrtcSync =
+        !Object.keys(this._webrtcSlots).length ||
+        changedProps.has("_activeLens") ||
+        changedProps.has("config") ||
+        (wrapper && activeSlot?.elem && !wrapper.contains(activeSlot.elem));
+
+      if (needsWebrtcSync && wrapper) {
+        this._syncWebrtc(camState, wrapper, {
+          forceRemount: false,
+          isCompact: true,
+        });
+      } else if (wrapper) {
+        Object.values(this._webrtcSlots).forEach((slot) => {
+          if (slot.elem) {
+            if (!wrapper.contains(slot.elem)) wrapper.appendChild(slot.elem);
+            slot.elem.hass = this.hass;
+          }
+        });
+      }
+    } else {
+      if (this.config.is_popup && this._activeTab !== "live" && this._micEnabled) {
+        this._micEnabled = false;
+      }
+      if (Object.keys(this._webrtcSlots).length) {
+        this._disconnectWebrtc();
+      }
     }
 
     const enteringHistory = changedProps.has("_activeTab") && this._activeTab === "history";
@@ -778,20 +856,39 @@ class CameraDashboardCard extends LitElement {
 
   _startStreamSwitchTimer() {
     if (this._switchLensTimer) clearTimeout(this._switchLensTimer);
-    const timeout = this.config?.is_popup ? 6000 : 1500;
+    const timeout = this.config?.is_popup || this._shouldUseCompactWebrtc() ? 6000 : 1500;
     this._switchLensTimer = setTimeout(() => {
       this._switchingLens = false;
+      if (
+        this._desiredWebrtcSlot &&
+        this._activeWebrtcSlot !== this._desiredWebrtcSlot &&
+        this._webrtcSlots[this._desiredWebrtcSlot]
+      ) {
+        this._activateWebrtcSlot(this._desiredWebrtcSlot);
+      }
     }, timeout);
   }
 
   _toggleLens() {
+    if (this._micEnabled) {
+      this._showToast("Stop microphone before switching lens");
+      return;
+    }
     if (this._switchingLens) return;
-    this._switchingLens = true;
-    this._activeLens = this._activeLens === "wide" ? "zoom" : "wide";
-    if (this._activeLens === "zoom") {
+    const nextLens = this._activeLens === "wide" ? "zoom" : "wide";
+    const instantReady = !!(
+      this.config?.is_popup &&
+      this._streamQuality === "sub" &&
+      this._webrtcSlots[nextLens]?.ready
+    );
+    this._activeLens = nextLens;
+    if (nextLens === "zoom") {
       this._streamQuality = "sub";
     }
-    this._startStreamSwitchTimer();
+    if (!instantReady) {
+      this._switchingLens = true;
+      this._startStreamSwitchTimer();
+    }
   }
 
   _toggleStreamQuality(e) {
@@ -805,102 +902,359 @@ class CameraDashboardCard extends LitElement {
     this._startStreamSwitchTimer();
   }
 
-  // --- PROGRAMMATIC WEBRTC CARD INITIALIZER ---
-  _initWebrtc(camState, wrapper, forceRemount = false) {
+  // --- PROGRAMMATIC WEBRTC STREAM POOL ---
+  _shouldUseCompactWebrtc() {
+    return !!(
+      !this.config?.is_popup &&
+      this.config?.frigate_camera_entity &&
+      customElements.get("webrtc-camera")
+    );
+  }
+
+  _getTargetWebrtcSlotKey(isCompact) {
+    if (!isCompact && this._micEnabled) return "talk";
+    if (!isCompact && this._streamQuality === "main") return "main";
+    return this._activeLens === "zoom" ? "zoom" : "wide";
+  }
+
+  _buildWebrtcConfig(camState, slotKey, isCompact) {
     const { camName: frigateBase } = this._getFrigateCameraInfo(camState);
-    let streamName;
-    if (this._micEnabled) {
+    let url;
+    let mode = "webrtc";
+    let media = isCompact ? "video" : "video,audio";
+    let background = !isCompact;
+
+    if (slotKey === "talk") {
       const talkSuffix = this.config.talk_stream_suffix ?? "_sub";
-      streamName = `${frigateBase}${talkSuffix}`;
-    } else if (this._streamQuality === "main") {
-      streamName = `${frigateBase}_main`;
+      url = `${frigateBase}${talkSuffix}`;
+      media = "video,audio,microphone";
+      background = true;
+    } else if (slotKey === "main") {
+      url = `${frigateBase}_main`;
+      mode = "webrtc,mse";
+    } else if (slotKey === "zoom") {
+      url = `${frigateBase}_sub_2`;
     } else {
-      streamName = `${frigateBase}_sub${this._activeLens === "zoom" ? "_2" : ""}`;
+      url = `${frigateBase}_sub`;
     }
 
-    const streamMode = this._streamQuality === "main" && !this._micEnabled ? "webrtc,mse" : "webrtc";
-
-    const newConfig = {
+    return {
       type: "custom:webrtc-camera",
-      url: streamName,
-      mode: streamMode,
-      media: this._micEnabled ? "video,audio,microphone" : "video,audio",
+      url,
+      mode,
+      media,
       ui: false,
-      background: true,
+      background,
       muted: true,
     };
+  }
 
-    if (forceRemount || !this._webrtcElement || JSON.stringify(this._webrtcConfig) !== JSON.stringify(newConfig)) {
-      this._clearAttachVideoTimers();
-      const oldElem = this._webrtcElement;
-      if (oldElem) {
-        try {
-          if (typeof oldElem.ondisconnect === "function") {
-            oldElem.ondisconnect();
-          }
-        } catch (e) {
-          console.warn("[Camera Card] Error disconnecting previous WebRTC stream:", e);
+  _syncWebrtc(camState, wrapper, { forceRemount = false, isCompact = false } = {}) {
+    if (!camState || !wrapper) return;
+    const targetKey = this._getTargetWebrtcSlotKey(isCompact);
+    const hadTalk = !!this._webrtcSlots.talk;
+    this._desiredWebrtcSlot = targetKey;
+
+    // Two-way audio priority: isolate *_talk exclusively so Reolink's single ONVIF backchannel
+    // slot is never contested by Wide/Zoom/Main, and tear down *_talk immediately when mic stops.
+    if (targetKey === "talk" || (forceRemount && hadTalk)) {
+      if (this._prewarmTimer) {
+        clearTimeout(this._prewarmTimer);
+        this._prewarmTimer = null;
+      }
+      Object.keys(this._webrtcSlots).forEach((k) => this._destroyWebrtcSlot(k));
+    }
+
+    // Keep existing slots mounted in the current wrapper and update hass.
+    Object.values(this._webrtcSlots).forEach((slot) => {
+      if (slot.elem) {
+        if (!wrapper.contains(slot.elem)) wrapper.appendChild(slot.elem);
+        if (customElements.get("webrtc-camera")) {
+          slot.elem.hass = this.hass;
         }
       }
+    });
 
-      this._webrtcConfig = newConfig;
-      this._cachedVideo = null;
+    const targetConfig = this._buildWebrtcConfig(camState, targetKey, isCompact);
+    const slot = this._ensureWebrtcSlot(targetKey, targetConfig, wrapper, forceRemount);
 
-      const newElem = document.createElement("webrtc-camera");
-      newElem.className = "full-stream webrtc-stream compact-stream";
-      newElem.style.width = "100%";
-      newElem.style.height = "100%";
-      this._webrtcElement = newElem;
+    if (slot.ready) {
+      this._activateWebrtcSlot(targetKey, camState, wrapper, isCompact);
+    } else if (!this._activeWebrtcSlot) {
+      // Initial mount with no visible stream yet: display target slot immediately so first frame renders.
+      slot.elem.classList.add("is-active");
+      slot.elem.classList.remove("is-standby");
+    } else if (this._activeWebrtcSlot !== targetKey) {
+      // Seamless handoff: keep current active slot visible while standby negotiates underneath.
+      slot.elem.classList.add("is-standby");
+      slot.elem.classList.remove("is-active");
+    }
+  }
 
-      const mount = () => {
-        if (this._webrtcElement !== newElem) return;
-        newElem.setConfig(newConfig);
-        newElem.hass = this.hass;
-        wrapper.replaceChildren(newElem);
+  _ensureWebrtcSlot(slotKey, newConfig, wrapper, forceRemount = false) {
+    const configKey = JSON.stringify(newConfig);
+    const existing = this._webrtcSlots[slotKey];
+    if (existing && !forceRemount && existing.configKey === configKey) {
+      if (wrapper && existing.elem && !wrapper.contains(existing.elem)) {
+        wrapper.appendChild(existing.elem);
+      }
+      if (customElements.get("webrtc-camera") && existing.elem) {
+        existing.elem.hass = this.hass;
+      }
+      return existing;
+    }
 
-        const attachVideoListener = () => {
-          if (this._webrtcElement !== newElem) return;
-          const video = newElem.video || (newElem.shadowRoot ? newElem.shadowRoot.querySelector("video") : null);
-          if (video) {
-            this._cachedVideo = video;
-            const onPlaying = () => {
-              if (this._switchLensTimer) {
-                clearTimeout(this._switchLensTimer);
-                this._switchLensTimer = null;
-              }
-              this._switchingLens = false;
-              this._forceUnmute();
-              video.removeEventListener("playing", onPlaying);
-            };
-            if (video.currentTime > 0 && !video.paused && !video.ended && video.readyState > 2) {
-              onPlaying();
-            } else {
-              video.addEventListener("playing", onPlaying, { once: true });
-            }
-          }
-        };
+    if (existing) {
+      this._destroyWebrtcSlot(slotKey);
+    }
 
-        attachVideoListener();
-        this._attachVideoTimers = [
-          setTimeout(attachVideoListener, 100),
-          setTimeout(attachVideoListener, 400),
-          setTimeout(attachVideoListener, 1000),
-        ];
+    const elem = document.createElement("webrtc-camera");
+    elem.className = "full-stream webrtc-stream compact-stream webrtc-slot is-standby";
+    elem.style.width = "100%";
+    elem.style.height = "100%";
+
+    const slot = {
+      key: slotKey,
+      elem,
+      config: newConfig,
+      configKey,
+      ready: false,
+      video: null,
+      observer: null,
+      pollTimer: null,
+      onPlaying: null,
+      onVolume: null,
+    };
+    this._webrtcSlots[slotKey] = slot;
+
+    const mount = () => {
+      if (this._webrtcSlots[slotKey] !== slot) return;
+      elem.setConfig(newConfig);
+      elem.hass = this.hass;
+      if (wrapper && !wrapper.contains(elem)) {
+        wrapper.appendChild(elem);
+      }
+      this._watchSlotVideo(slotKey);
+    };
+
+    if (customElements.get("webrtc-camera")) {
+      mount();
+    } else {
+      customElements.whenDefined("webrtc-camera").then(mount);
+    }
+
+    return slot;
+  }
+
+  _watchSlotVideo(slotKey) {
+    const slot = this._webrtcSlots[slotKey];
+    if (!slot || !slot.elem) return;
+
+    const bindVideo = (video) => {
+      if (this._webrtcSlots[slotKey] !== slot || !video) return;
+      if (slot.observer) {
+        try {
+          slot.observer.disconnect();
+        } catch (e) {}
+        slot.observer = null;
+      }
+      if (slot.pollTimer) {
+        clearInterval(slot.pollTimer);
+        slot.pollTimer = null;
+      }
+      slot.video = video;
+
+      const enforceMute = () => {
+        if (
+          this._activeWebrtcSlot !== slotKey ||
+          this._micEnabled ||
+          this._isMuted ||
+          !this.config?.is_popup
+        ) {
+          if (!video.muted) video.muted = true;
+        }
       };
 
-      if (customElements.get("webrtc-camera")) {
-        mount();
-      } else {
-        customElements.whenDefined("webrtc-camera").then(mount);
+      slot.onPlaying = () => this._onSlotReady(slotKey);
+      slot.onVolume = enforceMute;
+
+      enforceMute();
+      video.addEventListener("playing", slot.onPlaying);
+      video.addEventListener("loadeddata", slot.onPlaying);
+      video.addEventListener("volumechange", slot.onVolume);
+
+      if (video.currentTime > 0 && !video.paused && !video.ended && video.readyState >= 2) {
+        this._onSlotReady(slotKey);
       }
-    } else {
-      if (!wrapper.contains(this._webrtcElement)) {
-        wrapper.replaceChildren(this._webrtcElement);
-      }
-      if (customElements.get("webrtc-camera")) {
-        this._webrtcElement.hass = this.hass;
-      }
+    };
+
+    const existingVideo = this._findVideoInElement(slot.elem);
+    if (existingVideo) {
+      bindVideo(existingVideo);
+      return;
     }
+
+    const checkForVideo = () => {
+      if (this._webrtcSlots[slotKey] !== slot) return false;
+      const found = this._findVideoInElement(slot.elem);
+      if (found) {
+        bindVideo(found);
+        return true;
+      }
+      return false;
+    };
+
+    if (typeof MutationObserver !== "undefined") {
+      const obs = new MutationObserver(() => checkForVideo());
+      try {
+        obs.observe(slot.elem, { childList: true, subtree: true });
+        if (slot.elem.shadowRoot) {
+          obs.observe(slot.elem.shadowRoot, { childList: true, subtree: true });
+        }
+      } catch (e) {}
+      slot.observer = obs;
+    }
+
+    let tries = 0;
+    slot.pollTimer = setInterval(() => {
+      tries++;
+      if (checkForVideo() || tries >= 40) {
+        if (slot.pollTimer) {
+          clearInterval(slot.pollTimer);
+          slot.pollTimer = null;
+        }
+        if (slot.observer) {
+          try {
+            slot.observer.disconnect();
+          } catch (e) {}
+          slot.observer = null;
+        }
+      }
+    }, 150);
+  }
+
+  _onSlotReady(slotKey) {
+    const slot = this._webrtcSlots[slotKey];
+    if (!slot) return;
+    slot.ready = true;
+
+    const video = slot.video || this._findVideoInElement(slot.elem);
+    if (video && (this._activeWebrtcSlot !== slotKey || this._micEnabled || this._isMuted || !this.config?.is_popup)) {
+      video.muted = true;
+    }
+
+    if (this._desiredWebrtcSlot === slotKey && this._activeWebrtcSlot !== slotKey) {
+      this._activateWebrtcSlot(slotKey);
+    } else if (this._desiredWebrtcSlot === slotKey && this._switchingLens) {
+      if (this._switchLensTimer) {
+        clearTimeout(this._switchLensTimer);
+        this._switchLensTimer = null;
+      }
+      this._switchingLens = false;
+    }
+  }
+
+  _activateWebrtcSlot(slotKey, camState = null, wrapper = null, isCompact = !this.config?.is_popup) {
+    const targetSlot = this._webrtcSlots[slotKey];
+    if (!targetSlot) return;
+
+    this._activeWebrtcSlot = slotKey;
+
+    Object.entries(this._webrtcSlots).forEach(([k, slot]) => {
+      if (!slot.elem) return;
+      if (k === slotKey) {
+        slot.elem.classList.add("is-active");
+        slot.elem.classList.remove("is-standby");
+      } else {
+        slot.elem.classList.add("is-standby");
+        slot.elem.classList.remove("is-active");
+        const v = slot.video || this._findVideoInElement(slot.elem);
+        if (v && !v.muted) v.muted = true;
+      }
+    });
+
+    this._cachedVideo = targetSlot.video || this._findVideoInElement(targetSlot.elem);
+
+    if (this._switchLensTimer) {
+      clearTimeout(this._switchLensTimer);
+      this._switchLensTimer = null;
+    }
+    this._switchingLens = false;
+
+    if (!isCompact) {
+      if (this._unmuteTimer) {
+        clearTimeout(this._unmuteTimer);
+        this._unmuteTimer = null;
+      }
+      if (this._micEnabled || this._isMuted) {
+        if (this._cachedVideo) this._cachedVideo.muted = true;
+      } else {
+        this._forceUnmute();
+        this._unmuteTimer = setTimeout(() => this._forceUnmute(), 300);
+      }
+    } else if (this._cachedVideo) {
+      this._cachedVideo.muted = true;
+    }
+
+    if (isCompact) {
+      Object.keys(this._webrtcSlots).forEach((k) => {
+        if (k !== slotKey) this._destroyWebrtcSlot(k);
+      });
+    } else if (slotKey === "talk" || slotKey === "main") {
+      Object.keys(this._webrtcSlots).forEach((k) => {
+        if (k !== slotKey) this._destroyWebrtcSlot(k);
+      });
+    } else {
+      if (this._webrtcSlots.main) this._destroyWebrtcSlot("main");
+      if (this._webrtcSlots.talk) this._destroyWebrtcSlot("talk");
+      this._scheduleStandbyPrewarm(
+        camState || this._getActiveCameraState(),
+        wrapper || this.shadowRoot?.getElementById("webrtc-wrapper-live")
+      );
+    }
+  }
+
+  _scheduleStandbyPrewarm(camState, wrapper) {
+    if (this._prewarmTimer) {
+      clearTimeout(this._prewarmTimer);
+      this._prewarmTimer = null;
+    }
+    if (
+      !this.config?.is_popup ||
+      this._activeTab !== "live" ||
+      this._micEnabled ||
+      this._streamQuality !== "sub" ||
+      !camState ||
+      !wrapper ||
+      !this.hass?.states?.[this._entities?.camera_zoom]
+    ) {
+      return;
+    }
+
+    const standbyKey = this._activeLens === "wide" ? "zoom" : "wide";
+    const standbyConfig = this._buildWebrtcConfig(camState, standbyKey, false);
+    const existing = this._webrtcSlots[standbyKey];
+    if (existing && existing.configKey === JSON.stringify(standbyConfig)) {
+      return;
+    }
+
+    this._prewarmTimer = setTimeout(() => {
+      this._prewarmTimer = null;
+      if (
+        !this.isConnected ||
+        !this.config?.is_popup ||
+        this._activeTab !== "live" ||
+        this._micEnabled ||
+        this._streamQuality !== "sub"
+      ) {
+        return;
+      }
+      const liveWrapper = this.shadowRoot?.getElementById("webrtc-wrapper-live");
+      const liveCam = this._getActiveCameraState();
+      if (!liveWrapper || !liveCam) return;
+      const cfg = this._buildWebrtcConfig(liveCam, standbyKey, false);
+      this._ensureWebrtcSlot(standbyKey, cfg, liveWrapper, false);
+    }, 350);
   }
 
   // --- ACTIONS ---
@@ -1483,8 +1837,17 @@ class CameraDashboardCard extends LitElement {
       <ha-card class="compact-view" @click=${this._openPopup}>
         ${!camState || camState.state === "unavailable"
           ? html`<div class="offline-placeholder">No Feed Available</div>`
-          : html`<ha-camera-stream class="compact-stream" .hass=${this.hass} .stateObj=${camState} muted></ha-camera-stream>`
+          : this._shouldUseCompactWebrtc()
+            ? html`<div id="webrtc-wrapper-compact" class="webrtc-wrapper"></div>`
+            : html`<ha-camera-stream class="compact-stream" .hass=${this.hass} .stateObj=${camState} muted></ha-camera-stream>`
         }
+
+        ${this._switchingLens && camState && camState.state !== "unavailable" ? html`
+          <div class="stream-switching-overlay">
+            <ha-circular-progress active size="small"></ha-circular-progress>
+            <span>Connecting ${this._activeLens === "zoom" ? "Zoom" : "Wide"} Lens...</span>
+          </div>
+        ` : ''}
 
         <div class="compact-overlay">
           <div class="compact-header">
@@ -1683,7 +2046,7 @@ class CameraDashboardCard extends LitElement {
              if (!this._isMuted && !this._micEnabled) this._forceUnmute();
            }}>
 
-        ${camState ? html`<div id="webrtc-wrapper-live" style="width:100%;height:100%;"></div>` : html`<div style="color: var(--secondary-text-color)">No Feed Available</div>`}
+        ${camState ? html`<div id="webrtc-wrapper-live" class="webrtc-wrapper"></div>` : html`<div style="color: var(--secondary-text-color)">No Feed Available</div>`}
 
         ${this._switchingLens ? html`
           <div class="stream-switching-overlay">
@@ -1743,8 +2106,8 @@ class CameraDashboardCard extends LitElement {
 
               ${hasTelephoto ? html`
                 <button
-                  class="lens-toggle ${this._switchingLens ? 'disabled' : ''}"
-                  ?disabled=${this._switchingLens}
+                  class="lens-toggle ${this._switchingLens || this._micEnabled ? 'disabled' : ''}"
+                  ?disabled=${this._switchingLens || this._micEnabled}
                   @click=${(e) => {
                     e.stopPropagation();
                     this._toggleLens();
@@ -3632,6 +3995,33 @@ class CameraDashboardCard extends LitElement {
       }
 
       /* WEBRTC CUSTOMIZATION & OVERLAYS */
+      .webrtc-wrapper {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        background: #000;
+      }
+      .compact-view .webrtc-wrapper {
+        position: absolute;
+        inset: 0;
+      }
+      .webrtc-slot {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        background: #000;
+        transition: opacity 0.12s ease;
+      }
+      .webrtc-slot.is-active {
+        opacity: 1;
+        z-index: 2;
+      }
+      .webrtc-slot.is-standby {
+        opacity: 0;
+        z-index: 1;
+        pointer-events: none;
+      }
       .webrtc-stream {
         width: 100%;
         height: 100%;
@@ -3823,6 +4213,19 @@ class CameraDashboardCard extends LitElement {
         display: flex;
         justify-content: center;
         align-items: center;
+      }
+      .camera-box:fullscreen .webrtc-slot.is-active,
+      .camera-box:-webkit-full-screen .webrtc-slot.is-active,
+      .camera-box.pseudo-fullscreen .webrtc-slot.is-active {
+        opacity: 1;
+        z-index: 2;
+      }
+      .camera-box:fullscreen .webrtc-slot.is-standby,
+      .camera-box:-webkit-full-screen .webrtc-slot.is-standby,
+      .camera-box.pseudo-fullscreen .webrtc-slot.is-standby {
+        opacity: 0;
+        z-index: 1;
+        pointer-events: none;
       }
 
       .camera-box:fullscreen .full-stream, .camera-box:-webkit-full-screen .full-stream,
@@ -4026,6 +4429,7 @@ class CameraDashboardCard extends LitElement {
       .compact-overlay {
         position: absolute;
         inset: 0;
+        z-index: 3;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
